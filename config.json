@@ -1,0 +1,163 @@
+{
+  "google_flow_url": "https://labs.google/fx/tools/flow",
+  "server": {
+    "host": "0.0.0.0",
+    "port": 8000
+  },
+  "quota": {
+    "daily_credits_per_profile": 50,
+    "reset_hours": 24,
+    "reset_buffer_minutes": 5
+  },
+  "models": {
+    "Omni 1.1 (10s)": {
+      "credit_cost": 15,
+      "duration_seconds": 10,
+      "flow_label": "Omni 1.1",
+      "description": "High quality 10s generation (max 3 clips / 45 credits per 24h profile cycle)"
+    },
+    "Veo 3.1 Lite": {
+      "credit_cost": 10,
+      "duration_seconds": 8,
+      "flow_label": "Veo 3.1 Lite",
+      "description": "Fast & balanced generation (max 5 clips / 50 credits per 24h profile cycle)"
+    },
+    "Draft 360p (10s)": {
+      "credit_cost": 10,
+      "duration_seconds": 10,
+      "flow_label": "Draft 360p",
+      "description": "Quick storyboard/draft 10s generation (max 5 clips / 50 credits per 24h profile cycle)"
+    }
+  },
+  "default_model": "Omni 1.1 (10s)",
+  "worker": {
+    "poll_interval_seconds": 10,
+    "generation_timeout_seconds": 480,
+    "action_delay_ms": 800,
+    "headless": false,
+    "append_visual_style": true
+  },
+  "selectors": {
+    "_comment": "All Google Flow UI selectors are isolated here. Each key accepts a prioritized list of Playwright selectors (CSS, XPath, or text=). Update these if Google Flow changes its DOM.",
+    "login_required": [
+      "a:has-text('Sign in')",
+      "button:has-text('Sign in')",
+      "input[type='email']",
+      "text=Sign in with Google"
+    ],
+    "new_project_button": [
+      "button:has-text('New project')",
+      "button:has-text('Create')",
+      "a:has-text('New project')"
+    ],
+    "mode_dropdown": [
+      "button[aria-label*='mode' i]",
+      "button:has-text('Text to Video')",
+      "button:has-text('Frames to Video')",
+      "button:has-text('Ingredients to Video')"
+    ],
+    "mode_ingredients_option": [
+      "button:has-text('Ingredients to Video')",
+      "[role='menuitem']:has-text('Ingredients')",
+      "[role='option']:has-text('Ingredients')",
+      "button:has-text('Image to Video')",
+      "[role='option']:has-text('Image to Video')"
+    ],
+    "add_ingredient_button": [
+      "button[aria-label*='ingredient' i]",
+      "button[aria-label*='upload' i]",
+      "button[aria-label*='add image' i]",
+      "button:has-text('Add')",
+      "button:has-text('Upload')"
+    ],
+    "file_upload_input": [
+      "input[type='file'][accept*='image']",
+      "input[type='file']"
+    ],
+    "settings_button": [
+      "button[aria-label*='Settings' i]",
+      "button[aria-label*='Model' i]",
+      "button:has-text('Settings')"
+    ],
+    "model_dropdown": [
+      "button[aria-label*='Model' i]",
+      "[role='combobox'][aria-label*='Model' i]",
+      "button:has-text('Veo')",
+      "button:has-text('Omni')",
+      "button:has-text('Draft')"
+    ],
+    "model_option_template": [
+      "[role='option']:has-text('{label}')",
+      "[role='menuitem']:has-text('{label}')",
+      "button:has-text('{label}')",
+      "li:has-text('{label}')"
+    ],
+    "aspect_ratio_dropdown": [
+      "button[aria-label*='Aspect ratio' i]",
+      "[role='combobox'][aria-label*='Aspect' i]",
+      "button:has-text('16:9')",
+      "button:has-text('9:16')",
+      "button:has-text('Landscape')",
+      "button:has-text('Portrait')"
+    ],
+    "aspect_ratio_option_template": [
+      "[role='option']:has-text('{ratio}')",
+      "[role='menuitem']:has-text('{ratio}')",
+      "button:has-text('{ratio}')",
+      "[role='option']:has-text('{orientation}')",
+      "button:has-text('{orientation}')"
+    ],
+    "prompt_textarea": [
+      "textarea[placeholder*='Generate' i]",
+      "textarea[placeholder*='Describe' i]",
+      "textarea[placeholder*='prompt' i]",
+      "textarea",
+      "[contenteditable='true'][role='textbox']"
+    ],
+    "generate_button": [
+      "button[aria-label*='Generate' i]",
+      "button[aria-label*='Create' i]",
+      "button:has-text('Generate')",
+      "button:has-text('Create')",
+      "button[type='submit']"
+    ],
+    "generating_indicator": [
+      "[role='progressbar']",
+      "text=Generating",
+      "text=Queued",
+      "text=Rendering",
+      "[aria-busy='true']"
+    ],
+    "video_result": [
+      "video source[src]",
+      "video[src]"
+    ],
+    "download_button": [
+      "button[aria-label*='Download' i]",
+      "a[download]",
+      "button:has-text('Download')",
+      "[role='menuitem']:has-text('Download')"
+    ],
+    "download_quality_option": [
+      "[role='menuitem']:has-text('Original')",
+      "[role='menuitem']:has-text('720p')",
+      "[role='menuitem']:has-text('1080p')",
+      "[role='menuitem']:has-text('MP4')"
+    ],
+    "credit_balance": [
+      "[aria-label*='credit' i]",
+      "[aria-label*='เครดิต' i]",
+      "[data-testid*='credit' i]",
+      "button:has-text('credit')",
+      "button:has-text('เครดิต')",
+      "span:has-text('credits')",
+      "span:has-text('เครดิต')"
+    ],
+    "account_avatar": [
+      "a[aria-label*='Google Account' i]",
+      "button[aria-label*='Google Account' i]",
+      "a[aria-label*='บัญชี Google' i]",
+      "button[aria-label*='บัญชี Google' i]"
+    ]
+  }
+}

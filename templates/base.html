@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="th" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}Flow Auto-Pipeline{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@300;400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"IBM Plex Sans Thai"', 'Inter', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace'],
+          },
+          colors: {
+            canvas: '#09090b',
+            surface: '#111113',
+            elevated: '#18181b',
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    body {
+      background-color: #09090b;
+      background-image: radial-gradient(ellipse 80% 45% at 50% -10%, rgba(255, 255, 255, 0.045), transparent);
+      background-attachment: fixed;
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.12); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.22); }
+    .glass-card {
+      background: rgba(17, 17, 19, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      backdrop-filter: blur(12px);
+    }
+    .glass-card-hover {
+      transition: border-color 180ms ease, background-color 180ms ease, transform 180ms ease;
+    }
+    .glass-card-hover:hover {
+      border-color: rgba(255, 255, 255, 0.16);
+      background: rgba(24, 24, 27, 0.78);
+    }
+  </style>
+</head>
+<body class="text-zinc-100 min-h-screen flex flex-col antialiased selection:bg-white selection:text-zinc-950">
+
+  {% set worker_status_th = {
+    'idle': 'พร้อมทำงาน',
+    'running': 'กำลังทำงาน',
+    'paused_quota': 'พักรอโควต้า',
+    'stopped': 'หยุดทำงาน',
+    'error': 'เกิดข้อผิดพลาด'
+  } %}
+
+  <!-- Minimal Top Navigation -->
+  <header class="sticky top-0 z-30 border-b border-white/[0.06] bg-canvas/80 backdrop-blur-xl">
+    <div class="max-w-6xl mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-4">
+      <a href="/" class="flex items-center gap-3 group">
+        <div class="w-8 h-8 rounded-lg bg-white text-zinc-950 flex items-center justify-center shadow-sm group-hover:scale-105 transition">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="6 3 20 12 6 21 6 3"/>
+          </svg>
+        </div>
+        <div class="leading-tight">
+          <div class="text-sm font-semibold tracking-tight text-white">Flow Auto-Pipeline</div>
+          <div class="text-[11px] text-zinc-500">สตูดิโอผลิตวิดีโออัตโนมัติ</div>
+        </div>
+      </a>
+
+      <!-- Live Status & Worker Control -->
+      <div class="flex items-center gap-2">
+        {% if novnc_available %}
+        <a href="/vnc/vnc.html?autoconnect=1&resize=scale&path=vnc/websockify" target="_blank"
+          class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.08] text-xs text-zinc-200 transition"
+          title="เปิดหน้าจอ Chrome เพื่อล็อกอิน Google Flow">
+          หน้าจอ Chrome
+        </a>
+        {% endif %}
+
+        {% if cloud_sync_enabled %}
+        <button id="nav-restore-btn" onclick="triggerCloudRestore()"
+          class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.08] text-xs text-zinc-200 transition"
+          title="ดึงวิดีโอและข้อมูลล่าสุดจาก Cloud">
+          ดึงอัปเดต
+        </button>
+        <button id="nav-backup-btn" onclick="triggerCloudBackup()"
+          class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.08] text-xs text-emerald-300 transition"
+          title="สำรองฐานข้อมูลและไฟล์ขึ้น Cloud">
+          สำรองข้อมูล
+        </button>
+        {% endif %}
+
+        <div class="hidden md:flex items-center gap-3 px-3.5 py-1.5 rounded-full bg-white/[0.03] border border-white/[0.07] text-xs">
+          <span class="flex items-center gap-1.5 text-zinc-400">
+            โควต้าวันนี้
+            <span id="nav-quota-text" class="font-mono font-medium text-white">
+              {{ quota.total_available_credits }}/{{ quota.total_daily_capacity }}
+            </span>
+          </span>
+          <span class="w-px h-3 bg-white/10"></span>
+          <span class="flex items-center gap-1.5 text-zinc-400">
+            รอคิว
+            <span id="nav-queued-text" class="font-mono font-medium text-amber-300">{{ quota.queued_scene_count }}</span>
+          </span>
+        </div>
+
+        <div class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/[0.03] border border-white/[0.07] text-xs">
+          <span id="nav-worker-dot" class="w-1.5 h-1.5 rounded-full {% if quota.worker.status == 'running' %}bg-emerald-400 animate-pulse{% elif quota.worker.status == 'paused_quota' %}bg-amber-400{% elif quota.worker.status == 'error' %}bg-rose-400{% else %}bg-zinc-500{% endif %}"></span>
+          <span id="nav-worker-label" class="text-zinc-300 font-medium">
+            {{ worker_status_th.get(quota.worker.status, quota.worker.status) }}
+          </span>
+          <span id="nav-countdown" class="font-mono text-amber-300 hidden"></span>
+        </div>
+
+        {% if cloud_web_only %}
+        <button
+          onclick="showToast('โหมดเว็บ Cloud: รัน run_cloud_worker.bat บนคอม Windows เพื่อดึงคิวมาเจนวิดีโออัตโนมัติ', 'info')"
+          class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium bg-white/[0.06] text-zinc-200 border border-white/[0.1] hover:bg-white/[0.12] transition">
+          เจนบน PC
+        </button>
+        {% else %}
+        <button
+          id="nav-worker-toggle"
+          onclick="toggleWorker()"
+          data-running="{{ 'true' if worker_managed_running else 'false' }}"
+          class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition border {% if worker_managed_running %}bg-rose-500/10 text-rose-300 border-rose-500/25 hover:bg-rose-500/20{% else %}bg-white text-zinc-950 border-white hover:bg-zinc-200{% endif %}">
+          {% if worker_managed_running %}หยุด Worker{% else %}เริ่ม Worker{% endif %}
+        </button>
+        {% endif %}
+      </div>
+    </div>
+  </header>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-6 right-6 z-50 flex flex-col gap-2 max-w-sm"></div>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-5 sm:px-8 py-10">
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="border-t border-white/[0.05] py-5 text-center text-[11px] text-zinc-600">
+    Flow Auto-Pipeline &middot; ทำงานบนเครื่อง 100% &middot; SQLite + Playwright + FastMCP
+  </footer>
+
+  <script>
+    const WORKER_STATUS_TH = {
+      idle: 'พร้อมทำงาน',
+      running: 'กำลังทำงาน',
+      paused_quota: 'พักรอโควต้า',
+      stopped: 'หยุดทำงาน',
+      error: 'เกิดข้อผิดพลาด',
+    };
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const styles = {
+        success: 'bg-zinc-900/95 border-emerald-500/30 text-emerald-200',
+        error: 'bg-zinc-900/95 border-rose-500/30 text-rose-200',
+        info: 'bg-zinc-900/95 border-white/15 text-zinc-100',
+      };
+      const el = document.createElement('div');
+      el.className = `px-4 py-3 rounded-xl border shadow-2xl backdrop-blur-xl text-xs font-medium transition-all duration-300 ${styles[type] || styles.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(6px)';
+        setTimeout(() => el.remove(), 300);
+      }, 3600);
+    }
+
+    let nextResetEpochMs = null;
+
+    function formatHMS(totalSeconds) {
+      const s = Math.max(0, Math.floor(totalSeconds));
+      const h = String(Math.floor(s / 3600)).padStart(2, '0');
+      const m = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
+      const sec = String(s % 60).padStart(2, '0');
+      return `${h}:${m}:${sec}`;
+    }
+
+    function tickCountdown() {
+      const navEl = document.getElementById('nav-countdown');
+      const dashEl = document.getElementById('dashboard-countdown');
+      if (!nextResetEpochMs) {
+        if (navEl) navEl.classList.add('hidden');
+        return;
+      }
+      const diffSec = Math.max(0, Math.floor((nextResetEpochMs - Date.now()) / 1000));
+      const formatted = formatHMS(diffSec);
+      if (navEl) {
+        navEl.textContent = formatted;
+        navEl.classList.remove('hidden');
+      }
+      if (dashEl) {
+        dashEl.textContent = formatted;
+      }
+    }
+
+    async function refreshLiveStatus() {
+      try {
+        const res = await fetch('/api/quota');
+        if (!res.ok) return;
+        const data = await res.json();
+
+        const quotaText = document.getElementById('nav-quota-text');
+        const queuedText = document.getElementById('nav-queued-text');
+        if (quotaText) quotaText.textContent = `${data.total_available_credits}/${data.total_daily_capacity}`;
+        if (queuedText) queuedText.textContent = data.queued_scene_count;
+
+        const w = data.worker || {};
+        const dot = document.getElementById('nav-worker-dot');
+        const label = document.getElementById('nav-worker-label');
+        const statusKey = w.status || 'idle';
+        if (label) label.textContent = WORKER_STATUS_TH[statusKey] || statusKey;
+        if (dot) {
+          dot.className = 'w-1.5 h-1.5 rounded-full ' + (
+            statusKey === 'running' ? 'bg-emerald-400 animate-pulse' :
+            statusKey === 'paused_quota' ? 'bg-amber-400' :
+            statusKey === 'error' ? 'bg-rose-400' : 'bg-zinc-500'
+          );
+        }
+
+        if (statusKey === 'paused_quota' && w.next_reset_at) {
+          nextResetEpochMs = Date.parse(w.next_reset_at);
+        } else if (data.earliest_reset && data.total_available_credits < 10) {
+          nextResetEpochMs = Date.parse(data.earliest_reset.resets_at);
+        } else {
+          nextResetEpochMs = null;
+        }
+        tickCountdown();
+
+        const btn = document.getElementById('nav-worker-toggle');
+        if (btn) {
+          const running = Boolean(data.worker_managed_running);
+          btn.dataset.running = running ? 'true' : 'false';
+          btn.textContent = running ? 'หยุด Worker' : 'เริ่ม Worker';
+          btn.className = 'inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition border ' + (
+            running
+              ? 'bg-rose-500/10 text-rose-300 border-rose-500/25 hover:bg-rose-500/20'
+              : 'bg-white text-zinc-950 border-white hover:bg-zinc-200'
+          );
+        }
+      } catch (_err) {
+        // Ignore transient network errors
+      }
+    }
+
+    async function triggerCloudRestore() {
+      const btn = document.getElementById('nav-restore-btn');
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'กำลังดึง...';
+      }
+      try {
+        const res = await fetch('/api/cloud/restore', { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'ดึงข้อมูลไม่สำเร็จ');
+        showToast(data.message || 'ดึงข้อมูลล่าสุดจาก Cloud เรียบร้อยแล้ว', 'success');
+        setTimeout(() => window.location.reload(), 500);
+      } catch (err) {
+        showToast(err.message, 'error');
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = 'ดึงอัปเดต';
+        }
+      }
+    }
+
+    async function triggerCloudBackup() {
+      const btn = document.getElementById('nav-backup-btn');
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'กำลังสำรอง...';
+      }
+      try {
+        const res = await fetch('/api/cloud/backup', { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'สำรองข้อมูลไม่สำเร็จ');
+        showToast(data.message || 'สำรองข้อมูลขึ้น Cloud เรียบร้อยแล้ว', 'success');
+      } catch (err) {
+        showToast(err.message, 'error');
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = 'สำรองข้อมูล';
+        }
+      }
+    }
+
+    async function toggleWorker() {
+      const btn = document.getElementById('nav-worker-toggle');
+      const isRunning = btn.dataset.running === 'true';
+      const endpoint = isRunning ? '/api/worker/stop' : '/api/worker/start';
+      try {
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ dry_run: false }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'ไม่สามารถเปลี่ยนสถานะ Worker ได้');
+        showToast(isRunning ? 'หยุดการทำงานของ Worker แล้ว' : 'เริ่มต้นการทำงานของ Worker แล้ว', 'success');
+        await refreshLiveStatus();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    refreshLiveStatus();
+    setInterval(refreshLiveStatus, 8000);
+    setInterval(tickCountdown, 1000);
+  </script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

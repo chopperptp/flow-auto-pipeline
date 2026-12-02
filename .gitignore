@@ -1,0 +1,17 @@
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+.env
+.env.worker
+data/
+pipeline.db
+pipeline.db-wal
+pipeline.db-shm
+profiles/*
+!profiles/.gitkeep
+projects/*
+!projects/.gitkeep
+*.png
+*.mp4

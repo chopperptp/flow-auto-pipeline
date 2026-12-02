@@ -1,0 +1,36 @@
+services:
+  flow-pipeline:
+    build: .
+    container_name: flow-auto-pipeline
+    restart: unless-stopped
+    shm_size: "2gb"
+    environment:
+      - DISPLAY=:99
+      - PORT=8000
+      - FLOW_DB_PATH=/app/data/pipeline.db
+      - VNC_PASSWORD=${VNC_PASSWORD:-flowpass123}
+      - AUTO_START_WORKER=${AUTO_START_WORKER:-false}
+      - APP_ACCESS_USER=${APP_ACCESS_USER:-admin}
+      - APP_ACCESS_PASSWORD=${APP_ACCESS_PASSWORD:-}
+      - HF_TOKEN=${HF_TOKEN:-}
+      - HF_DATASET_REPO=${HF_DATASET_REPO:-}
+    ports:
+      # Web UI (FastAPI)
+      - "${FLOW_WEB_BIND:-0.0.0.0:8000}:8000"
+      # noVNC remote desktop for one-time Google Flow login (localhost-only by default for safety)
+      - "${FLOW_VNC_BIND:-127.0.0.1:6080}:6080"
+    volumes:
+      - ./data:/app/data
+      - ./projects:/app/projects
+      - ./profiles:/app/profiles
+      - ./config.json:/app/config.json
+
+  # Optional 24/7 Cloudflare Tunnel container (activate with: docker compose --profile tunnel up -d)
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: flow-cloudflared
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN}
+    depends_on:
+      - flow-pipeline

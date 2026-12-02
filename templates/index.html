@@ -1,0 +1,483 @@
+{% extends "base.html" %}
+{% block title %}ภาพรวมการผลิต · Flow Auto-Pipeline{% endblock %}
+
+{% block content %}
+<div class="space-y-10">
+
+  <!-- Page Header -->
+  <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+    <div>
+      <h1 class="text-2xl sm:text-3xl font-semibold tracking-tight text-white">ภาพรวมการผลิต</h1>
+      <p class="text-sm text-zinc-400 mt-1">จัดการซีรีส์วิดีโอ คลังตัวละคร และระบบคิวสลับโควต้า Google Flow อัตโนมัติ</p>
+    </div>
+    <div class="flex items-center gap-2.5">
+      <button onclick="syncFolders()"
+        class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-zinc-300 transition">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/>
+        </svg>
+        ซิงก์โฟลเดอร์
+      </button>
+      <button onclick="openModal('create-story-modal')"
+        class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-white text-zinc-950 hover:bg-zinc-200 transition shadow-sm">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M5 12h14"/><path d="M12 5v14"/>
+        </svg>
+        สร้างเรื่องใหม่
+      </button>
+    </div>
+  </div>
+
+  <!-- Minimal KPI Strip -->
+  <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+    <div class="glass-card rounded-2xl p-5">
+      <div class="flex items-center justify-between text-xs text-zinc-500">
+        <span>เรื่องทั้งหมด</span>
+        <svg class="w-4 h-4 text-zinc-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M7 3v18"/><path d="M3 7.5h4"/><path d="M3 12h18"/><path d="M3 16.5h4"/><path d="M17 3v18"/><path d="M17 7.5h4"/><path d="M17 16.5h4"/></svg>
+      </div>
+      <div class="text-3xl font-semibold tracking-tight text-white mt-3 font-mono">{{ stories|length }}</div>
+      <div class="text-[11px] text-zinc-500 mt-1">จัดเก็บใน ./projects</div>
+    </div>
+
+    <div class="glass-card rounded-2xl p-5">
+      <div class="flex items-center justify-between text-xs text-zinc-500">
+        <span>เครดิตคงเหลือวันนี้</span>
+        <svg class="w-4 h-4 text-zinc-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+      </div>
+      <div class="text-3xl font-semibold tracking-tight text-white mt-3 font-mono">
+        {{ quota.total_available_credits }}<span class="text-sm font-normal text-zinc-500 ml-1">/ {{ quota.total_daily_capacity }}</span>
+      </div>
+      <div class="text-[11px] text-zinc-500 mt-1">จาก {{ quota.active_profile_count }} บัญชีที่เปิดใช้งาน</div>
+    </div>
+
+    <div class="glass-card rounded-2xl p-5">
+      <div class="flex items-center justify-between text-xs text-zinc-500">
+        <span>คิวรอสร้างวิดีโอ</span>
+        <svg class="w-4 h-4 text-zinc-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+      </div>
+      <div class="text-3xl font-semibold tracking-tight text-amber-300 mt-3 font-mono">{{ quota.queued_scene_count }}</div>
+      <div class="text-[11px] text-zinc-500 mt-1">ต้องใช้ {{ quota.queued_credit_demand }} เครดิตทั้งหมด</div>
+    </div>
+
+    <div class="glass-card rounded-2xl p-5">
+      <div class="flex items-center justify-between text-xs text-zinc-500">
+        <span>รีเซ็ตโควต้าถัดไป</span>
+        <svg class="w-4 h-4 text-zinc-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+      </div>
+      <div id="dashboard-countdown" class="text-2xl font-semibold tracking-tight text-emerald-400 mt-3.5 font-mono">
+        {% if quota.earliest_reset %}
+          {{ quota.earliest_reset.countdown }}
+        {% else %}
+          พร้อมใช้งาน
+        {% endif %}
+      </div>
+      <div class="text-[11px] text-zinc-500 mt-1 truncate">รีเซ็ตอัตโนมัติทุก 24 ชม. 5 นาที</div>
+    </div>
+  </div>
+
+  <!-- Stories Grid -->
+  <section class="space-y-4">
+    <div class="flex items-center justify-between">
+      <h2 class="text-base font-semibold text-white">โปรเจกต์เรื่องของคุณ</h2>
+      <span class="text-xs text-zinc-500">คลิกเพื่อจัดการคลังตัวละครและตอน</span>
+    </div>
+
+    {% if stories %}
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+      {% for story in stories %}
+      <a href="/stories/{{ story.slug }}" class="glass-card glass-card-hover rounded-2xl p-5 flex flex-col justify-between group">
+        <div>
+          <div class="flex items-start justify-between gap-3">
+            <h3 class="text-base font-semibold text-white group-hover:text-zinc-100 leading-snug">
+              {{ story.title }}
+            </h3>
+            <span class="px-2 py-0.5 rounded-md text-[11px] font-mono bg-white/[0.05] text-zinc-300 border border-white/[0.08] shrink-0">
+              {{ story.aspect_ratio }}
+            </span>
+          </div>
+          <div class="text-[11px] font-mono text-zinc-600 mt-1">projects/{{ story.slug }}/</div>
+          <p class="text-xs text-zinc-400 mt-3 line-clamp-2 leading-relaxed">
+            {{ story.synopsis or "ยังไม่มีเรื่องย่อ" }}
+          </p>
+          {% if story.visual_style_prompt %}
+          <div class="mt-3 px-3 py-2 rounded-xl bg-white/[0.025] border border-white/[0.05] text-[11px] text-zinc-400 line-clamp-2">
+            <span class="text-zinc-300 font-medium">สไตล์ภาพ:</span> {{ story.visual_style_prompt }}
+          </div>
+          {% endif %}
+        </div>
+
+        <div class="mt-5 pt-3.5 border-t border-white/[0.06] flex items-center justify-between text-xs text-zinc-500">
+          <div class="flex items-center gap-3">
+            <span><strong class="text-zinc-200 font-medium">{{ story.character_count }}</strong> ตัวละคร</span>
+            <span><strong class="text-zinc-200 font-medium">{{ story.episode_count }}</strong> ตอน</span>
+            <span><strong class="text-emerald-400 font-medium">{{ story.completed_scenes }}</strong>/{{ story.scene_count }} คลิป</span>
+          </div>
+          <span class="text-zinc-400 group-hover:text-white group-hover:translate-x-0.5 transition">เปิด &rarr;</span>
+        </div>
+      </a>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="rounded-2xl border border-dashed border-white/[0.1] bg-white/[0.015] px-6 py-16 text-center">
+      <div class="w-11 h-11 rounded-2xl bg-white/[0.05] border border-white/[0.08] flex items-center justify-center mx-auto text-zinc-400 mb-4">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3Z"/><path d="m6.2 5.3 3.1 3.9"/><path d="m12.4 3.4 3.1 4"/><path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
+      </div>
+      <div class="text-sm font-medium text-zinc-200">ยังไม่มีโปรเจกต์เรื่อง</div>
+      <p class="text-xs text-zinc-500 mt-1.5 max-w-md mx-auto">เริ่มต้นสร้างเรื่องแรกของคุณเพื่อเก็บคลังภาพตัวละครและสร้างคิวผลิตวิดีโอทีละตอน</p>
+      <button onclick="openModal('create-story-modal')"
+        class="mt-5 inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-white text-zinc-950 hover:bg-zinc-200 transition">
+        + สร้างเรื่องแรก
+      </button>
+    </div>
+    {% endif %}
+  </section>
+
+  <!-- Multi-Account Chrome Profile Pool -->
+  <section class="space-y-4">
+    <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+      <div>
+        <h2 class="text-base font-semibold text-white">บัญชี Chrome สำหรับสลับโควต้า</h2>
+        <p class="text-xs text-zinc-500 mt-1">
+          โควต้าฟรี 50 เครดิต/วัน/บัญชี (รีเซ็ตหลังใช้งานครั้งแรก 24 ชม. 5 นาที) &middot; ล็อกอินครั้งแรกด้วยคำสั่ง
+          <code class="px-1.5 py-0.5 rounded-md bg-white/[0.06] text-zinc-200 font-mono text-[11px]">python setup_profile.py profile_1</code>
+        </p>
+      </div>
+      <button onclick="openModal('add-profile-modal')"
+        class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-medium bg-white/[0.04] hover:bg-white/[0.08] text-zinc-200 border border-white/[0.08] self-start sm:self-auto transition">
+        + เพิ่มบัญชีใหม่
+      </button>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+      {% for prof in quota.profiles %}
+      {% set pct = (prof.credits_remaining * 100 // prof.daily_limit) if prof.daily_limit else 0 %}
+      <div class="glass-card rounded-2xl p-5 space-y-4 {% if not prof.is_active %}opacity-50{% endif %}">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="text-sm font-semibold text-white font-mono">{{ prof.profile_name }}</span>
+              {% if prof.is_active %}
+              <span class="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-medium rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/20">
+                <span class="w-1 h-1 rounded-full bg-emerald-400"></span>เปิดใช้
+              </span>
+              {% else %}
+              <span class="px-2 py-0.5 text-[10px] font-medium rounded-full bg-white/[0.05] text-zinc-400">พักไว้</span>
+              {% endif %}
+            </div>
+            <div class="text-[11px] font-mono text-zinc-500 mt-0.5 truncate max-w-[200px]">
+              {% if prof.account_email %}{{ prof.account_email }}{% else %}{{ prof.user_data_dir }}{% endif %}
+            </div>
+            {% if prof.last_synced_at %}
+            <div class="text-[10px] text-emerald-400/80 mt-0.5">✓ อิงยอดจริงจาก Google Flow</div>
+            {% endif %}
+          </div>
+          <div class="text-right">
+            <div class="text-lg font-semibold font-mono {% if prof.credits_remaining >= 15 %}text-white{% elif prof.credits_remaining >= 10 %}text-amber-300{% else %}text-rose-400{% endif %}">
+              {{ prof.credits_remaining }}<span class="text-xs text-zinc-500 font-normal">/{{ prof.daily_limit }}</span>
+            </div>
+            <div class="text-[10px] text-zinc-500">เครดิตคงเหลือ</div>
+          </div>
+        </div>
+
+        <div class="w-full h-1.5 rounded-full bg-white/[0.06] overflow-hidden">
+          <div class="h-full rounded-full transition-all {% if pct >= 50 %}bg-white{% elif pct >= 20 %}bg-amber-400{% else %}bg-rose-500{% endif %}" style="width: {{ pct }}%"></div>
+        </div>
+
+        <div class="flex items-center justify-between text-[11px] gap-2 flex-wrap">
+          <span class="text-zinc-500">
+            รีเซ็ต:
+            <span class="font-mono text-zinc-300">
+              {% if prof.countdown == 'Ready (Fresh Cycle)' %}พร้อมใช้รอบใหม่{% else %}{{ prof.countdown }}{% endif %}
+            </span>
+          </span>
+          <div class="flex items-center gap-2.5 flex-wrap">
+            <button id="sync-btn-{{ prof.id }}" onclick="syncProfileCredits({{ prof.id }}, '{{ prof.profile_name }}')" class="text-emerald-300 hover:text-emerald-200 font-medium transition">ซิงก์เครดิตจริง</button>
+            <button onclick="launchProfileLogin({{ prof.id }}, '{{ prof.profile_name }}')" class="text-white hover:text-zinc-300 font-medium transition">ล็อกอิน</button>
+            <button onclick="openEditCreditsModal({{ prof.id }}, '{{ prof.profile_name }}', {{ prof.credits_remaining }}, {{ prof.daily_limit }})" class="text-zinc-400 hover:text-white transition">ปรับยอด</button>
+            <button onclick="toggleProfileActive({{ prof.id }}, {{ 'false' if prof.is_active else 'true' }})" class="text-zinc-400 hover:text-white transition">
+              {% if prof.is_active %}พักใช้{% else %}เปิดใช้{% endif %}
+            </button>
+            <button onclick="deleteProfile({{ prof.id }}, '{{ prof.profile_name }}')" class="text-zinc-600 hover:text-rose-400 transition">ลบ</button>
+          </div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+</div>
+
+<!-- Create Story Modal -->
+<div id="create-story-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="bg-elevated border border-white/[0.1] rounded-2xl max-w-lg w-full p-6 shadow-2xl">
+    <div class="flex items-center justify-between mb-5">
+      <div>
+        <h3 class="text-base font-semibold text-white">สร้างเรื่องใหม่</h3>
+        <p class="text-xs text-zinc-500 mt-0.5">ตั้งค่าพื้นฐานและสไตล์ภาพประจำซีรีส์</p>
+      </div>
+      <button onclick="closeModal('create-story-modal')" class="w-7 h-7 rounded-lg hover:bg-white/[0.06] text-zinc-400 hover:text-white flex items-center justify-center">&times;</button>
+    </div>
+    <form id="create-story-form" class="space-y-4">
+      <div>
+        <label class="block text-xs font-medium text-zinc-300 mb-1.5">ชื่อเรื่อง *</label>
+        <input type="text" name="title" required placeholder="เช่น ซามูไรไซเบอร์แห่งนีโอโตเกียว"
+          class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-white/[0.1] text-sm text-white placeholder-zinc-600 focus:border-white/40 focus:outline-none transition" />
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-zinc-300 mb-1.5">อัตราส่วนภาพเริ่มต้น</label>
+        <select name="aspect_ratio"
+          class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-white/[0.1] text-sm text-white focus:border-white/40 focus:outline-none transition">
+          <option value="16:9">16:9 (แนวนอน &mdash; YouTube / ภาพยนตร์)</option>
+          <option value="9:16">9:16 (แนวตั้ง &mdash; Shorts / Reels / TikTok)</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-zinc-300 mb-1.5">เรื่องย่อ</label>
+        <textarea name="synopsis" rows="3" placeholder="สรุปเนื้อเรื่องคร่าวๆ ของซีรีส์นี้..."
+          class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-white/[0.1] text-sm text-white placeholder-zinc-600 focus:border-white/40 focus:outline-none transition"></textarea>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-zinc-300 mb-1.5">Prompt สไตล์ภาพประจำเรื่อง <span class="text-zinc-500 font-normal">(ต่อท้ายให้ทุกฉากอัตโนมัติ)</span></label>
+        <textarea name="visual_style_prompt" rows="2" placeholder="เช่น Cinematic cyberpunk anime, moody neon rain lighting, 35mm film grain"
+          class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-white/[0.1] text-sm text-white placeholder-zinc-600 focus:border-white/40 focus:outline-none transition"></textarea>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" onclick="closeModal('create-story-modal')" class="px-4 py-2 rounded-xl text-xs font-medium text-zinc-400 hover:text-white hover:bg-white/[0.05]">ยกเลิก</button>
+        <button type="submit" class="px-4 py-2 rounded-xl text-xs font-semibold bg-white text-zinc-950 hover:bg-zinc-200 transition">สร้างเรื่อง</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Add Profile Modal -->
+<div id="add-profile-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="bg-elevated border border-white/[0.1] rounded-2xl max-w-md w-full p-6 shadow-2xl">
+    <div class="flex items-center justify-between mb-5">
+      <div>
+        <h3 class="text-base font-semibold text-white">เพิ่มบัญชี Chrome ใหม่</h3>
+        <p class="text-xs text-zinc-500 mt-0.5">ขยายโควต้ารายวันด้วยการเพิ่มโปรไฟล์หลายบัญชี</p>
+      </div>
+      <button onclick="closeModal('add-profile-modal')" class="w-7 h-7 rounded-lg hover:bg-white/[0.06] text-zinc-400 hover:text-white flex items-center justify-center">&times;</button>
+    </div>
+    <form id="add-profile-form" class="space-y-4">
+      <div>
+        <label class="block text-xs font-medium text-zinc-300 mb-1.5">ชื่อโปรไฟล์ <span class="text-zinc-500 font-normal">(ภาษาอังกฤษ/ตัวเลข หรือเว้นว่างเพื่อตั้งอัตโนมัติ)</span></label>
+        <input type="text" id="new-profile-name" name="profile_name" value="{{ next_profile_name }}" placeholder="{{ next_profile_name }}"
+          class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-white/[0.1] text-sm font-mono text-white placeholder-zinc-600 focus:border-white/40 focus:outline-none" />
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-zinc-300 mb-1.5">โควต้าเครดิตต่อวัน</label>
+        <input type="number" name="daily_limit" value="50" min="10" max="500"
+          class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-white/[0.1] text-sm font-mono text-white focus:border-white/40 focus:outline-none" />
+      </div>
+      <label class="flex items-center gap-2.5 p-3 rounded-xl bg-canvas border border-white/[0.08] cursor-pointer">
+        <input type="checkbox" name="launch_login" checked class="w-4 h-4 rounded accent-white" />
+        <span class="text-xs text-zinc-300">เปิดหน้าต่าง Chrome เพื่อล็อกอิน Google Flow ทันที</span>
+      </label>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" onclick="closeModal('add-profile-modal')" class="px-4 py-2 rounded-xl text-xs font-medium text-zinc-400 hover:text-white hover:bg-white/[0.05]">ยกเลิก</button>
+        <button type="submit" class="px-4 py-2 rounded-xl text-xs font-semibold bg-white text-zinc-950 hover:bg-zinc-200 transition">เพิ่มบัญชี</button>
+      </div>
+    </form>
+  </div>
+</div>
+<!-- Edit Profile Credits Modal -->
+<div id="edit-credits-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="bg-elevated border border-white/[0.1] rounded-2xl max-w-sm w-full p-6 shadow-2xl">
+    <div class="flex items-center justify-between mb-5">
+      <div>
+        <h3 class="text-base font-semibold text-white">ปรับยอดเครดิต <span id="edit-credits-name" class="font-mono text-zinc-400"></span></h3>
+        <p class="text-xs text-zinc-500 mt-0.5">ตั้งค่าให้ตรงกับแพ็กเกจบัญชีจริง (เช่น ฟรี 50 หรือ Pro 1,000)</p>
+      </div>
+      <button onclick="closeModal('edit-credits-modal')" class="w-7 h-7 rounded-lg hover:bg-white/[0.06] text-zinc-400 hover:text-white flex items-center justify-center">&times;</button>
+    </div>
+    <form id="edit-credits-form" class="space-y-4">
+      <input type="hidden" id="edit-credits-id" />
+      <div>
+        <label class="block text-xs font-medium text-zinc-300 mb-1.5">เครดิตคงเหลือจริง</label>
+        <input type="number" id="edit-credits-remaining" min="0" max="1000000" required
+          class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-white/[0.1] text-sm font-mono text-white focus:border-white/40 focus:outline-none" />
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-zinc-300 mb-1.5">วงเงินเต็มต่อรอบ</label>
+        <input type="number" id="edit-credits-limit" min="1" max="1000000" required
+          class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-white/[0.1] text-sm font-mono text-white focus:border-white/40 focus:outline-none" />
+      </div>
+      <div class="flex items-center justify-between pt-2">
+        <button type="button" onclick="resetEditingProfile()" class="text-xs text-zinc-400 hover:text-white">รีเซ็ตเต็มรอบ</button>
+        <div class="flex gap-2">
+          <button type="button" onclick="closeModal('edit-credits-modal')" class="px-3.5 py-2 rounded-xl text-xs font-medium text-zinc-400 hover:text-white hover:bg-white/[0.05]">ยกเลิก</button>
+          <button type="submit" class="px-4 py-2 rounded-xl text-xs font-semibold bg-white text-zinc-950 hover:bg-zinc-200 transition">บันทึก</button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
+  function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+
+  document.getElementById('create-story-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const payload = Object.fromEntries(fd.entries());
+    try {
+      const res = await fetch('/api/stories', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'ไม่สามารถสร้างเรื่องได้');
+      window.location.href = `/stories/${data.story.slug}`;
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  });
+
+  document.getElementById('add-profile-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const payload = {
+      profile_name: (fd.get('profile_name') || '').trim(),
+      daily_limit: Number(fd.get('daily_limit') || 50),
+      launch_login: fd.get('launch_login') === 'on',
+    };
+    try {
+      const res = await fetch('/api/profiles', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'ไม่สามารถเพิ่มบัญชีได้');
+      showToast(
+        payload.launch_login
+          ? `เพิ่ม ${data.profile.profile_name} แล้ว กำลังเปิดหน้าต่าง Chrome ให้ล็อกอิน Google Flow...`
+          : `เพิ่มบัญชี ${data.profile.profile_name} เรียบร้อย`,
+        'success'
+      );
+      setTimeout(() => window.location.reload(), 700);
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  });
+
+  async function syncProfileCredits(profileId, profileName) {
+    const btn = document.getElementById(`sync-btn-${profileId}`);
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'กำลังดึงยอด...';
+    }
+    showToast(`กำลังตรวจสอบเครดิตจริงของ ${profileName} จาก Google Flow...`, 'info');
+    try {
+      const res = await fetch(`/api/profiles/${profileId}/sync-credits`, { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'ซิงก์เครดิตไม่สำเร็จ');
+      showToast(data.message || `ซิงก์เครดิตของ ${profileName} เรียบร้อย`, 'success');
+      setTimeout(() => window.location.reload(), 600);
+    } catch (err) {
+      showToast(err.message, 'error');
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = 'ซิงก์เครดิตจริง';
+      }
+    }
+  }
+
+  function openEditCreditsModal(profileId, profileName, remaining, limit) {
+    document.getElementById('edit-credits-id').value = profileId;
+    document.getElementById('edit-credits-name').textContent = profileName;
+    document.getElementById('edit-credits-remaining').value = remaining;
+    document.getElementById('edit-credits-limit').value = limit;
+    openModal('edit-credits-modal');
+  }
+
+  document.getElementById('edit-credits-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const profileId = document.getElementById('edit-credits-id').value;
+    const credits_remaining = Number(document.getElementById('edit-credits-remaining').value);
+    const daily_limit = Number(document.getElementById('edit-credits-limit').value);
+    try {
+      const res = await fetch(`/api/profiles/${profileId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ credits_remaining, daily_limit }),
+      });
+      if (!res.ok) throw new Error('บันทึกยอดเครดิตไม่สำเร็จ');
+      window.location.reload();
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  });
+
+  async function resetEditingProfile() {
+    const profileId = document.getElementById('edit-credits-id').value;
+    await resetProfileQuota(profileId);
+  }
+
+  async function launchProfileLogin(profileId, profileName) {
+    try {
+      const res = await fetch(`/api/profiles/${profileId}/login`, { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'ไม่สามารถเปิดหน้าต่างล็อกอินได้');
+      showToast(data.message || `กำลังเปิดหน้าต่าง Chrome สำหรับ ${profileName}`, 'info');
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  }
+
+  async function deleteProfile(profileId, profileName) {
+    if (!confirm(`ยืนยันการลบบัญชี '${profileName}' ออกจากระบบ?`)) return;
+    try {
+      const res = await fetch(`/api/profiles/${profileId}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error('ไม่สามารถลบบัญชีได้');
+      showToast(`ลบบัญชี ${profileName} แล้ว`, 'success');
+      setTimeout(() => window.location.reload(), 400);
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  }
+
+  async function syncFolders() {
+    try {
+      const res = await fetch('/api/stories/sync', { method: 'POST' });
+      const data = await res.json();
+      showToast(`ซิงก์ ./projects/ เรียบร้อย (พบเรื่องใหม่ ${data.added} เรื่อง)`, 'success');
+      if (data.added > 0) setTimeout(() => window.location.reload(), 600);
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  }
+
+  async function toggleProfileActive(profileId, active) {
+    try {
+      const res = await fetch(`/api/profiles/${profileId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ is_active: active }),
+      });
+      if (!res.ok) throw new Error('ไม่สามารถอัปเดตสถานะบัญชีได้');
+      window.location.reload();
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  }
+
+  async function resetProfileQuota(profileId) {
+    try {
+      const res = await fetch(`/api/profiles/${profileId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reset_cycle: true }),
+      });
+      if (!res.ok) throw new Error('ไม่สามารถรีเซ็ตโควต้าได้');
+      window.location.reload();
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  }
+</script>
+{% endblock %}
