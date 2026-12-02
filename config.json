@@ -46,6 +46,7 @@
       "text=Sign in with Google"
     ],
     "new_project_button": [
+      "button:has-text('โปรเจ็กต์ใหม่')",
       "button:has-text('New project')",
       "button:has-text('Create')",
       "a:has-text('New project')"
@@ -144,16 +145,21 @@
       "[role='menuitem']:has-text('1080p')",
       "[role='menuitem']:has-text('MP4')"
     ],
+    "account_menu_button": [
+      "flow-header-user-icon [role='button']",
+      ".header-user-button",
+      "[role='button'][aria-label*='รายละเอียดบัญชี']",
+      "[role='button'][aria-label*='Account details' i]"
+    ],
     "credit_balance": [
+      "text=/\\d[\\d,]*\\s*(?:credits?|เครดิต)/i",
       "[aria-label*='credit' i]",
       "[aria-label*='เครดิต' i]",
-      "[data-testid*='credit' i]",
-      "button:has-text('credit')",
-      "button:has-text('เครดิต')",
-      "span:has-text('credits')",
-      "span:has-text('เครดิต')"
+      "[data-testid*='credit' i]"
     ],
     "account_avatar": [
+      "flow-header-user-icon [role='button']",
+      ".header-user-button",
       "a[aria-label*='Google Account' i]",
       "button[aria-label*='Google Account' i]",
       "a[aria-label*='บัญชี Google' i]",

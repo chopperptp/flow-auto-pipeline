@@ -54,8 +54,9 @@ DEFAULT_SELECTORS: dict[str, list[str]] = {
         "input[type='email']",
         "text=Sign in with Google",
     ],
-    # Optional "New project" CTA on Google Flow landing page
+    # Optional "New project" CTA on Google Flow landing page (Thai + English)
     "new_project_button": [
+        "button:has-text('โปรเจ็กต์ใหม่')",
         "button:has-text('New project')",
         "button:has-text('Create')",
         "a:has-text('New project')",
@@ -169,18 +170,24 @@ DEFAULT_SELECTORS: dict[str, list[str]] = {
         "[role='menuitem']:has-text('1080p')",
         "[role='menuitem']:has-text('MP4')",
     ],
-    # Live credit balance badge/button in Google Flow UI
+    # Top-right Account / PRO pill button that opens the Google Flow credit drawer
+    "account_menu_button": [
+        "flow-header-user-icon [role='button']",
+        ".header-user-button",
+        "[role='button'][aria-label*='รายละเอียดบัญชี']",
+        "[role='button'][aria-label*='Account details' i]",
+    ],
+    # Live credit balance text in Google Flow UI / account drawer
     "credit_balance": [
+        "text=/\\d[\\d,]*\\s*(?:credits?|เครดิต)/i",
         "[aria-label*='credit' i]",
         "[aria-label*='เครดิต' i]",
         "[data-testid*='credit' i]",
-        "button:has-text('credit')",
-        "button:has-text('เครดิต')",
-        "span:has-text('credits')",
-        "span:has-text('เครดิต')",
     ],
     # Google Account avatar button (to detect logged-in email)
     "account_avatar": [
+        "flow-header-user-icon [role='button']",
+        ".header-user-button",
         "a[aria-label*='Google Account' i]",
         "button[aria-label*='Google Account' i]",
         "a[aria-label*='บัญชี Google' i]",
@@ -245,10 +252,14 @@ def _format_templates(templates: list[str], **kwargs: str) -> list[str]:
 
 
 EMAIL_REGEX = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+# Matches "เครดิต Google Flow 52 เครดิต", "52 เครดิต", "Google Flow credits 52", "1,000 credits"
 CREDIT_TEXT_REGEX = re.compile(
-    r"(\d[\d,]*)\s*(?:credits?|credit balance|เครดิต)|(?:credits?|เครดิต)\s*[:\-]?\s*(\d[\d,]*)",
+    r"(?:เครดิต\s*Google\s*Flow\s*|Google\s*Flow\s*credits?\s*)(\d[\d,]*)"
+    r"|(\d[\d,]*)\s*(?:credits?|credit balance|เครดิต)"
+    r"|(?:credits?|เครดิต)\s*[:\-]?\s*(\d[\d,]*)",
     re.IGNORECASE,
 )
+RESET_LINE_REGEX = re.compile(r"(?:รีเซ็ต[^\n]*|Resets?[^\n]*)", re.IGNORECASE)
 CREDIT_JSON_KEYS = {
     "credits",
     "creditbalance",
@@ -285,55 +296,84 @@ def _extract_credits_from_json(data: Any) -> int | None:
     return None
 
 
+def _parse_credit_match(match: re.Match[str] | None) -> int | None:
+    if not match:
+        return None
+    for grp in match.groups():
+        if grp:
+            return int(grp.replace(",", ""))
+    return None
+
+
 def _extract_credits_from_page(page: Any, selectors: dict[str, list[str]]) -> int | None:
-    """Attempt to read live credit balance from Google Flow DOM elements."""
+    """Attempt to read live credit balance from Google Flow DOM elements or visible text."""
+    # 1. Check visible body text first with high-precision Google Flow credit regex
+    try:
+        body_text = page.locator("body").inner_text(timeout=2500)
+        parsed = _parse_credit_match(CREDIT_TEXT_REGEX.search(body_text or ""))
+        if parsed is not None:
+            return parsed
+    except Exception:
+        pass
+
+    # 2. Check dedicated selectors
     for sel in selectors.get("credit_balance", []):
         try:
             count = min(page.locator(sel).count(), 5)
             for idx in range(count):
                 loc = page.locator(sel).nth(idx)
                 text = (loc.inner_text(timeout=800) or "") + " " + (loc.get_attribute("aria-label") or "")
-                m = CREDIT_TEXT_REGEX.search(text)
-                if m:
-                    raw_num = m.group(1) or m.group(2)
-                    return int(raw_num.replace(",", ""))
-                # Pure integer inside a dedicated credit badge
-                nums = re.findall(r"\b\d[\d,]*\b", text)
-                if nums:
-                    val = int(nums[0].replace(",", ""))
-                    if 0 <= val <= 1_000_000:
-                        return val
+                parsed = _parse_credit_match(CREDIT_TEXT_REGEX.search(text))
+                if parsed is not None:
+                    return parsed
         except Exception:
             continue
+    return None
 
-    # Broad visible-body fallback search for "<number> credits" or "<number> เครดิต"
+
+def _extract_account_info_from_page(
+    page: Any, selectors: dict[str, list[str]]
+) -> tuple[str | None, str | None]:
+    """Extract (account_email, reset_note) from the open Google Flow account menu or avatar."""
+    email: str | None = None
+    reset_note: str | None = None
+
     try:
-        body_text = page.locator("body").inner_text(timeout=2500)
-        m = CREDIT_TEXT_REGEX.search(body_text or "")
-        if m:
-            raw_num = m.group(1) or m.group(2)
-            return int(raw_num.replace(",", ""))
+        body_text = page.locator("body").inner_text(timeout=2500) or ""
+        m_email = EMAIL_REGEX.search(body_text)
+        if m_email:
+            email = m_email.group(0)
+        m_reset = RESET_LINE_REGEX.search(body_text)
+        if m_reset:
+            reset_note = m_reset.group(0).strip()
     except Exception:
         pass
-    return None
+
+    if not email:
+        for sel in selectors.get("account_avatar", []):
+            try:
+                loc = page.locator(sel).first
+                if loc.count() > 0:
+                    label = (loc.get_attribute("aria-label") or "") + " " + (loc.get_attribute("title") or "")
+                    m = EMAIL_REGEX.search(label)
+                    if m:
+                        email = m.group(0)
+                        break
+            except Exception:
+                continue
+    return email, reset_note
 
 
-def _extract_account_email_from_page(page: Any, selectors: dict[str, list[str]]) -> str | None:
-    """Attempt to read the signed-in Google email from the account avatar aria-label."""
-    for sel in selectors.get("account_avatar", []):
-        try:
-            loc = page.locator(sel).first
-            if loc.count() > 0:
-                label = (loc.get_attribute("aria-label") or "") + " " + (loc.get_attribute("title") or "")
-                m = EMAIL_REGEX.search(label)
-                if m:
-                    return m.group(0)
-        except Exception:
-            continue
-    return None
+def _open_flow_account_menu(page: Any, selectors: dict[str, list[str]]) -> bool:
+    """Click the top-right Google Flow account/PRO pill to reveal live credits & email."""
+    if _click_first(page, selectors.get("account_menu_button", []), timeout_ms=4500, delay_ms=1500):
+        return True
+    return False
 
 
-def sync_profile_credits(profile_name: str, headless: bool = True) -> dict[str, Any]:
+def sync_profile_credits(
+    profile_name: str, headless: bool = True, user_id: int | None = None
+) -> dict[str, Any]:
     """Open a profile's persistent Chromium context on Google Flow and sync its real credit balance."""
     from playwright.sync_api import sync_playwright
 
@@ -342,7 +382,7 @@ def sync_profile_credits(profile_name: str, headless: bool = True) -> dict[str, 
     selectors = get_selectors(cfg)
     flow_url = cfg.get("google_flow_url", "https://labs.google/fx/tools/flow")
 
-    profile = db.get_profile_by_name(profile_name)
+    profile = db.get_profile_by_name(profile_name, user_id=user_id)
     if not profile:
         return {"ok": False, "error": f"ไม่พบโปรไฟล์ '{profile_name}'"}
 
@@ -394,15 +434,22 @@ def sync_profile_credits(profile_name: str, headless: bool = True) -> dict[str, 
                     "error": f"บัญชี '{profile_name}' ยังไม่ได้ล็อกอิน Google Flow กรุณากดปุ่ม 'ล็อกอิน Google' ก่อน",
                 }
 
-            email = _extract_account_email_from_page(page, selectors)
+            # Open the top-right Google Flow account/PRO menu where live credits & email are shown
+            _open_flow_account_menu(page, selectors)
+
+            email, reset_note = _extract_account_info_from_page(page, selectors)
             dom_credits = _extract_credits_from_page(page, selectors)
             credits = dom_credits if dom_credits is not None else (
                 detected_from_network[-1] if detected_from_network else None
             )
 
-            # If on landing screen and not found yet, try opening workspace/settings once
+            # Fallback: open workspace if credits were not visible yet
             if credits is None:
                 _click_first(page, selectors["new_project_button"], timeout_ms=3000, delay_ms=2500)
+                _open_flow_account_menu(page, selectors)
+                email2, reset_note2 = _extract_account_info_from_page(page, selectors)
+                email = email or email2
+                reset_note = reset_note or reset_note2
                 dom_credits = _extract_credits_from_page(page, selectors)
                 credits = dom_credits if dom_credits is not None else (
                     detected_from_network[-1] if detected_from_network else None
@@ -420,7 +467,7 @@ def sync_profile_credits(profile_name: str, headless: bool = True) -> dict[str, 
                     "error": (
                         "อ่านตัวเลขเครดิตจากหน้า Google Flow ไม่พบอัตโนมัติ "
                         "(บันทึกภาพไว้ที่ profiles/" + profile_name + "/debug_sync_credits.png "
-                        "สามารถกด 'แก้ไขเครดิต' ด้วยตนเอง หรือส่งภาพมาให้ปรับ selector ใน config.json ได้ครับ)"
+                        "สามารถกด 'ปรับยอด' ด้วยตนเอง หรือส่งภาพมาให้ปรับ selector ใน config.json ได้ครับ)"
                     ),
                 }
 
@@ -430,12 +477,15 @@ def sync_profile_credits(profile_name: str, headless: bool = True) -> dict[str, 
                 account_email=email,
                 mark_synced=True,
             )
+            extra = f" · {reset_note}" if reset_note else ""
+            who = f" ({email})" if email else ""
             return {
                 "ok": True,
                 "credits_remaining": credits,
                 "account_email": email,
+                "reset_note": reset_note,
                 "profile": updated,
-                "message": f"ซิงก์เครดิตจริงของ {profile_name} สำเร็จ: คงเหลือ {credits} เครดิต",
+                "message": f"ซิงก์เครดิตจริงของ {profile_name}{who} สำเร็จ: คงเหลือ {credits} เครดิต{extra}",
             }
         finally:
             context.close()
@@ -654,8 +704,9 @@ def run_google_flow_generation(
             # Refresh real credit balance from Flow UI after generation if detectable
             live_synced = False
             try:
+                _open_flow_account_menu(page, selectors)
                 live_credits = _extract_credits_from_page(page, selectors)
-                live_email = _extract_account_email_from_page(page, selectors)
+                live_email, _ = _extract_account_info_from_page(page, selectors)
                 if live_credits is not None:
                     db.update_profile(
                         profile_id=profile["id"],
@@ -699,46 +750,44 @@ def run_dry_run_generation(scene: dict[str, Any], profile: dict[str, Any], outpu
     return output_path
 
 
-def process_single_cycle(dry_run: bool = False) -> str:
-    """Execute one scheduling cycle.
-
-    Returns one of: 'processed', 'idle', 'paused_quota', 'failed'.
-    """
+def process_single_cycle(dry_run: bool = False, user_id: int | None = None) -> str:
+    """Execute one local scheduling cycle (scoped to user_id when provided)."""
     cfg = db.load_config()
 
-    # Step 1: Refresh all profile quotas (now >= last_reset_at + 24h 5m -> reset to 50)
-    db.refresh_profile_quotas()
+    # Step 1: Refresh profile quotas (now >= last_reset_at + 24h 5m -> reset)
+    db.refresh_profile_quotas(user_id=user_id)
 
     # Step 2: Fetch next queued scene
-    scene = db.get_next_queued_scene()
+    scene = db.get_next_queued_scene(user_id=user_id)
     if not scene:
-        db.set_worker_state(status="idle", message="Queue empty — waiting for new scenes.")
+        db.set_worker_state(status="idle", message="คิวว่าง — รอฉากใหม่", user_id=user_id)
         return "idle"
 
+    owner_id = user_id if user_id is not None else scene.get("user_id")
     required_credits = int(scene["credit_cost"])
 
-    # Step 3: Select an active profile with enough remaining credits
-    profile = db.select_available_profile(required_credits)
+    # Step 3: Select an active profile owned by this user with enough remaining credits
+    profile = db.select_available_profile(required_credits, user_id=owner_id)
     if not profile:
-        earliest = db.get_earliest_reset_info()
+        earliest = db.get_earliest_reset_info(user_id=owner_id)
         if earliest:
             msg = (
-                f"Quota exhausted for {scene['model_name']} ({required_credits} cr needed). "
-                f"Next reset: {earliest['profile_name']} in {earliest['countdown']}."
+                f"เครดิตไม่พอสำหรับ {scene['model_name']} ({required_credits} cr) · "
+                f"รีเซ็ตถัดไป: {earliest['profile_name']} ใน {earliest['countdown']}"
             )
             db.set_worker_state(
                 status="paused_quota",
                 message=msg,
                 current_scene_id=scene["id"],
                 next_reset_at=earliest["resets_at"],
+                user_id=owner_id,
             )
             logger.warning(msg)
         else:
-            msg = (
-                f"No active Chrome profile has >= {required_credits} credits available. "
-                f"Enable or add a profile in the dashboard."
+            msg = f"ยังไม่มีบัญชี Flow ที่มีเครดิต >= {required_credits} กรุณาเพิ่มบัญชีในหน้าหลัก"
+            db.set_worker_state(
+                status="paused_quota", message=msg, current_scene_id=scene["id"], user_id=owner_id
             )
-            db.set_worker_state(status="paused_quota", message=msg, current_scene_id=scene["id"])
             logger.warning(msg)
         return "paused_quota"
 
@@ -756,10 +805,11 @@ def process_single_cycle(dry_run: bool = False) -> str:
     )
     db.set_worker_state(
         status="running",
-        message=f"Rendering {scene['story_slug']}/{scene['episode_code']} Scene {scene['scene_number']:02d} via {profile['profile_name']}",
+        message=f"กำลังสร้าง {scene['episode_code']} ฉาก {scene['scene_number']:02d} ด้วย {profile['profile_name']}",
         current_scene_id=scene["id"],
         active_profile=profile["profile_name"],
         next_reset_at=None,
+        user_id=owner_id,
     )
 
     try:
@@ -841,7 +891,163 @@ def _notify_render_refresh() -> None:
         logger.warning("Could not notify remote Web UI (%s): %s", render_url, exc)
 
 
-def run_worker_loop(once: bool = False, dry_run: bool = False, cloud_sync: bool = False) -> None:
+def run_remote_server_worker(
+    server_url: str, api_token: str, once: bool = False, dry_run: bool = False
+) -> None:
+    """Connect this PC to a multi-user Flow Auto-Pipeline server using a personal Bearer token.
+
+    Polls ONLY this user's private queue, downloads character images, renders on local Chrome
+    Google Flow profiles, and uploads finished MP4s + live credit balances back to the server.
+    """
+    import tempfile
+    import urllib.error
+    import urllib.request
+
+    server_url = server_url.strip().rstrip("/")
+    headers = {"Authorization": f"Bearer {api_token.strip()}"}
+    cfg = db.load_config()
+    poll_interval = int(cfg.get("worker", {}).get("poll_interval_seconds", 12))
+
+    signal.signal(signal.SIGINT, _handle_signal)
+    if hasattr(signal, "SIGTERM"):
+        signal.signal(signal.SIGTERM, _handle_signal)
+
+    logger.info("Connected Remote PC Worker -> %s (dry_run=%s)", server_url, dry_run)
+
+    def _api_json(method: str, path: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
+        data = json.dumps(body).encode("utf-8") if body is not None else None
+        req = urllib.request.Request(f"{server_url}{path}", data=data, method=method)
+        for k, v in headers.items():
+            req.add_header(k, v)
+        if data is not None:
+            req.add_header("Content-Type", "application/json")
+        with urllib.request.urlopen(req, timeout=45) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+
+    def _upload_completed_video(
+        scene_id: int,
+        profile_id: int,
+        video_path: Path,
+        live_credits: int | None,
+        account_email: str | None,
+    ) -> dict[str, Any]:
+        boundary = f"----FlowBoundary{int(time.time() * 1000)}"
+        parts: list[bytes] = []
+
+        def _add_field(name: str, val: str) -> None:
+            parts.append(
+                f"--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{val}\r\n".encode("utf-8")
+            )
+
+        _add_field("profile_id", str(profile_id))
+        if live_credits is not None:
+            _add_field("live_credits", str(live_credits))
+        if account_email:
+            _add_field("account_email", account_email)
+
+        video_bytes = video_path.read_bytes()
+        parts.append(
+            f"--{boundary}\r\nContent-Disposition: form-data; name=\"video\"; filename=\"{video_path.name}\"\r\n"
+            f"Content-Type: video/mp4\r\n\r\n".encode("utf-8")
+            + video_bytes
+            + b"\r\n"
+        )
+        parts.append(f"--{boundary}--\r\n".encode("utf-8"))
+        payload = b"".join(parts)
+
+        req = urllib.request.Request(
+            f"{server_url}/api/worker/jobs/{scene_id}/complete", data=payload, method="POST"
+        )
+        req.add_header("Authorization", headers["Authorization"])
+        req.add_header("Content-Type", f"multipart/form-data; boundary={boundary}")
+        with urllib.request.urlopen(req, timeout=180) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+
+    while not _shutdown_requested:
+        try:
+            res = _api_json("GET", "/api/worker/next-job")
+        except Exception as exc:
+            logger.warning("Cannot reach server (%s): %s", server_url, exc)
+            if once:
+                break
+            time.sleep(poll_interval)
+            continue
+
+        job = res.get("job")
+        if not job:
+            status = res.get("status", "idle")
+            if status == "paused_quota":
+                logger.warning("%s", res.get("message", "Quota paused"))
+            if once:
+                break
+            for _ in range(poll_interval):
+                if _shutdown_requested:
+                    break
+                time.sleep(1)
+            continue
+
+        scene = job["scene"]
+        profile = job["profile"]
+        # Use local Chrome profile folder matching this profile_name on the user's PC
+        local_prof_dir = db.PROFILES_DIR / profile["profile_name"]
+        if not local_prof_dir.exists() and (db.BASE_DIR / profile["user_data_dir"]).exists():
+            local_prof_dir = db.BASE_DIR / profile["user_data_dir"]
+        local_prof_dir.mkdir(parents=True, exist_ok=True)
+        profile["abs_user_data_dir"] = str(local_prof_dir)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            # Download character reference images from server into temp dir
+            for char in scene.get("resolved_characters", []):
+                img_rel = char["image_path"]
+                local_img = tmp_path / Path(img_rel).name
+                req = urllib.request.Request(f"{server_url}/media/{img_rel}", headers=headers)
+                with urllib.request.urlopen(req, timeout=45) as resp:
+                    local_img.write_bytes(resp.read())
+                char["abs_image_path"] = str(local_img)
+
+            out_mp4 = tmp_path / f"scene_{int(scene['scene_number']):02d}.mp4"
+            try:
+                if dry_run:
+                    saved = run_dry_run_generation(scene, profile, out_mp4)
+                else:
+                    saved, _ = run_google_flow_generation(scene, profile, out_mp4, cfg)
+
+                # Upload finished MP4 back to user's private cloud account
+                _upload_completed_video(
+                    scene_id=int(scene["id"]),
+                    profile_id=int(profile["id"]),
+                    video_path=saved,
+                    live_credits=None,
+                    account_email=profile.get("account_email"),
+                )
+                logger.info(
+                    "Uploaded completed %s Scene %02d -> %s",
+                    scene["episode_code"],
+                    int(scene["scene_number"]),
+                    server_url,
+                )
+            except Exception as exc:
+                logger.exception("Remote job %s failed: %s", scene["id"], exc)
+                try:
+                    _api_json(
+                        "POST",
+                        f"/api/worker/jobs/{scene['id']}/fail",
+                        {"error_message": str(exc), "profile_name": profile["profile_name"]},
+                    )
+                except Exception:
+                    pass
+
+        if once:
+            break
+
+
+def run_worker_loop(
+    once: bool = False,
+    dry_run: bool = False,
+    cloud_sync: bool = False,
+    user_id: int | None = None,
+) -> None:
     """Main worker loop with quota-aware pausing, countdown updates, and optional Hybrid Cloud sync."""
     db.init_db()
     signal.signal(signal.SIGINT, _handle_signal)
@@ -851,12 +1057,13 @@ def run_worker_loop(once: bool = False, dry_run: bool = False, cloud_sync: bool 
     cfg = db.load_config()
     poll_interval = int(cfg.get("worker", {}).get("poll_interval_seconds", 10))
     logger.info(
-        "Flow Auto-Pipeline worker started (once=%s, dry_run=%s, cloud_sync=%s)",
+        "Flow Auto-Pipeline worker started (once=%s, dry_run=%s, cloud_sync=%s, user_id=%s)",
         once,
         dry_run,
         cloud_sync,
+        user_id,
     )
-    db.set_worker_state(status="running", message="Worker online — checking drip queue...")
+    db.set_worker_state(status="running", message="Worker กำลังตรวจสอบคิว...", user_id=user_id)
 
     try:
         while not _shutdown_requested:
@@ -870,7 +1077,7 @@ def run_worker_loop(once: bool = False, dry_run: bool = False, cloud_sync: bool 
                 except Exception as sync_err:
                     logger.warning("Cloud pull before poll failed: %s", sync_err)
 
-            outcome = process_single_cycle(dry_run=dry_run)
+            outcome = process_single_cycle(dry_run=dry_run, user_id=user_id)
 
             if cloud_sync and outcome in ("failed", "paused_quota"):
                 try:
@@ -886,7 +1093,6 @@ def run_worker_loop(once: bool = False, dry_run: bool = False, cloud_sync: bool 
                 break
 
             if outcome == "processed":
-                # Immediately look for the next queued scene
                 continue
             if outcome == "paused_quota":
                 sleep_seconds = min(30, poll_interval)
@@ -901,11 +1107,16 @@ def run_worker_loop(once: bool = False, dry_run: bool = False, cloud_sync: bool 
                         break
                     time.sleep(1)
     finally:
-        db.set_worker_state(status="stopped", message="Worker stopped cleanly")
+        db.set_worker_state(status="stopped", message="หยุดทำงาน", user_id=user_id)
         logger.info("Worker exited cleanly.")
 
 
 def main() -> None:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+
     parser = argparse.ArgumentParser(description="Flow Auto-Pipeline Quota-Aware Queue Worker")
     parser.add_argument("--once", action="store_true", help="Process at most one queued scene and exit.")
     parser.add_argument(
@@ -916,7 +1127,23 @@ def main() -> None:
     parser.add_argument(
         "--cloud-sync",
         action="store_true",
-        help="Hybrid mode: pull queued scenes from Private HF Dataset and push completed MP4s back for Render Web UI.",
+        help="Pull queued scenes from Private HF Dataset and push completed MP4s back.",
+    )
+    parser.add_argument(
+        "--server",
+        default="",
+        help="Remote Flow Auto-Pipeline Web URL (e.g., https://flow-auto-pipeline.onrender.com).",
+    )
+    parser.add_argument(
+        "--token",
+        default="",
+        help="Personal Worker Connector Token (Bearer token) for --server mode.",
+    )
+    parser.add_argument(
+        "--user-id",
+        type=int,
+        default=None,
+        help="Optional user ID for local multi-user execution.",
     )
     parser.add_argument(
         "--sync-credits",
@@ -930,10 +1157,20 @@ def main() -> None:
     )
     args = parser.parse_args()
     if args.sync_credits:
-        result = sync_profile_credits(args.sync_credits, headless=not args.headed)
-        print(json.dumps(result, ensure_ascii=False))
+        result = sync_profile_credits(args.sync_credits, headless=not args.headed, user_id=args.user_id)
+        print(json.dumps(result, ensure_ascii=True))
         sys.exit(0 if result.get("ok") else 1)
-    run_worker_loop(once=args.once, dry_run=args.dry_run, cloud_sync=args.cloud_sync)
+    if args.server:
+        if not args.token:
+            print("ERROR: กรุณาระบุ --token คู่กับ --server", file=sys.stderr)
+            sys.exit(2)
+        run_remote_server_worker(
+            server_url=args.server, api_token=args.token, once=args.once, dry_run=args.dry_run
+        )
+        return
+    run_worker_loop(
+        once=args.once, dry_run=args.dry_run, cloud_sync=args.cloud_sync, user_id=args.user_id
+    )
 
 
 if __name__ == "__main__":

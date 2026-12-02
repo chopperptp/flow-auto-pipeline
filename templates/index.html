@@ -148,6 +148,7 @@
       </button>
     </div>
 
+    {% if quota.profiles %}
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
       {% for prof in quota.profiles %}
       {% set pct = (prof.credits_remaining * 100 // prof.daily_limit) if prof.daily_limit else 0 %}
@@ -203,6 +204,15 @@
       </div>
       {% endfor %}
     </div>
+    {% else %}
+    <div class="rounded-2xl border border-dashed border-white/[0.1] bg-white/[0.015] p-10 text-center">
+      <div class="text-sm font-medium text-zinc-200">ยังไม่ได้เพิ่มบัญชี Google Flow ของคุณ</div>
+      <p class="text-xs text-zinc-500 mt-1">เพิ่มบัญชี Google Flow อย่างน้อย 1 บัญชีเพื่อเริ่มสลับโควต้าสร้างวิดีโออัตโนมัติ</p>
+      <button onclick="openModal('add-profile-modal')" class="mt-4 px-4 py-2 rounded-xl text-xs font-semibold bg-white text-zinc-950 hover:bg-zinc-200 transition">
+        + เพิ่มบัญชี Flow แรกของคุณ
+      </button>
+    </div>
+    {% endif %}
   </section>
 </div>
 

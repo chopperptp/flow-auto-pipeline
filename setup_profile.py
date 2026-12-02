@@ -27,15 +27,17 @@ def _chromium_launch_args() -> list[str]:
     return args
 
 
-def open_profile_for_login(profile_name: str, wait_close: bool = False) -> None:
+def open_profile_for_login(
+    profile_name: str, wait_close: bool = False, user_id: int | None = None
+) -> None:
     """Create/register the profile and launch Chromium so the user can sign into Google Flow."""
     db.init_db()
     cfg = db.load_config()
     flow_url = cfg.get("google_flow_url", "https://labs.google/fx/tools/flow")
 
-    profile = db.get_profile_by_name(profile_name)
+    profile = db.get_profile_by_name(profile_name, user_id=user_id)
     if not profile:
-        profile = db.create_profile(profile_name)
+        profile = db.create_profile(profile_name, user_id=user_id)
         print(f"[setup_profile] Registered new profile '{profile_name}' in pipeline.db")
     else:
         print(f"[setup_profile] Using existing profile '{profile_name}' ({profile['credits_remaining']}/{profile['daily_limit']} credits)")
@@ -113,8 +115,14 @@ def main() -> None:
         action="store_true",
         help="Wait until the browser window is closed instead of prompting for ENTER.",
     )
+    parser.add_argument(
+        "--user-id",
+        type=int,
+        default=None,
+        help="Optional owner user ID in multi-user mode.",
+    )
     args = parser.parse_args()
-    open_profile_for_login(args.profile_name, wait_close=args.wait_close)
+    open_profile_for_login(args.profile_name, wait_close=args.wait_close, user_id=args.user_id)
 
 
 if __name__ == "__main__":
