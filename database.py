@@ -4,12 +4,9 @@ for Flow Auto-Pipeline.
 
 from __future__ import annotations
 
-import hashlib
-import hmac
 import json
 import os
 import re
-import secrets
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
@@ -187,43 +184,24 @@ def get_conn() -> Iterator[sqlite3.Connection]:
 
 
 def init_db() -> None:
-    """Initialize SQLite tables, base folders, and run lightweight schema migrations."""
+    """Initialize SQLite tables, base folders, and default profile."""
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     PROJECTS_DIR.mkdir(parents=True, exist_ok=True)
     PROFILES_DIR.mkdir(parents=True, exist_ok=True)
+    daily_limit, _ = get_quota_settings()
     now = utc_now_iso()
 
     with get_conn() as conn:
         conn.executescript(
             """
-            CREATE TABLE IF NOT EXISTS users (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                username TEXT UNIQUE NOT NULL,
-                email TEXT UNIQUE NOT NULL,
-                display_name TEXT NOT NULL,
-                password_hash TEXT NOT NULL,
-                api_token TEXT UNIQUE NOT NULL,
-                created_at TEXT NOT NULL
-            );
-
-            CREATE TABLE IF NOT EXISTS sessions (
-                token TEXT PRIMARY KEY,
-                user_id INTEGER NOT NULL,
-                expires_at TEXT NOT NULL,
-                created_at TEXT NOT NULL,
-                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-            );
-
             CREATE TABLE IF NOT EXISTS stories (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_id INTEGER,
                 slug TEXT UNIQUE NOT NULL,
                 title TEXT NOT NULL,
                 synopsis TEXT NOT NULL DEFAULT '',
                 aspect_ratio TEXT NOT NULL DEFAULT '16:9',
                 visual_style_prompt TEXT NOT NULL DEFAULT '',
-                created_at TEXT NOT NULL,
-                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+                created_at TEXT NOT NULL
             );
 
             CREATE TABLE IF NOT EXISTS characters (
@@ -270,8 +248,7 @@ def init_db() -> None:
 
             CREATE TABLE IF NOT EXISTS profiles (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_id INTEGER,
-                profile_name TEXT NOT NULL,
+                profile_name TEXT UNIQUE NOT NULL,
                 user_data_dir TEXT NOT NULL,
                 credits_remaining INTEGER NOT NULL DEFAULT 50,
                 daily_limit INTEGER NOT NULL DEFAULT 50,
@@ -279,9 +256,7 @@ def init_db() -> None:
                 account_email TEXT,
                 last_synced_at TEXT,
                 is_active INTEGER NOT NULL DEFAULT 1,
-                created_at TEXT NOT NULL,
-                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
-                UNIQUE (user_id, profile_name)
+                created_at TEXT NOT NULL
             );
 
             CREATE TABLE IF NOT EXISTS worker_state (
@@ -293,62 +268,19 @@ def init_db() -> None:
                 message TEXT NOT NULL DEFAULT 'Worker idle',
                 updated_at TEXT NOT NULL
             );
-
-            CREATE TABLE IF NOT EXISTS worker_states (
-                user_id INTEGER PRIMARY KEY,
-                status TEXT NOT NULL DEFAULT 'idle',
-                current_scene_id INTEGER,
-                active_profile TEXT,
-                next_reset_at TEXT,
-                message TEXT NOT NULL DEFAULT 'พร้อมทำงาน',
-                updated_at TEXT NOT NULL,
-                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-            );
             """
         )
 
-        # Migration 1: add stories.user_id for legacy databases
-        story_cols = {row["name"] for row in conn.execute("PRAGMA table_info(stories)").fetchall()}
-        if "user_id" not in story_cols:
-            conn.execute("ALTER TABLE stories ADD COLUMN user_id INTEGER REFERENCES users(id) ON DELETE CASCADE")
-
-        # Migration 2: upgrade legacy profiles table to support per-user UNIQUE(user_id, profile_name)
-        profile_cols = {row["name"] for row in conn.execute("PRAGMA table_info(profiles)").fetchall()}
-        if "account_email" not in profile_cols:
+        # Lightweight schema migration for existing pipeline.db files
+        existing_cols = {
+            row["name"] for row in conn.execute("PRAGMA table_info(profiles)").fetchall()
+        }
+        if "account_email" not in existing_cols:
             conn.execute("ALTER TABLE profiles ADD COLUMN account_email TEXT")
-        if "last_synced_at" not in profile_cols:
+        if "last_synced_at" not in existing_cols:
             conn.execute("ALTER TABLE profiles ADD COLUMN last_synced_at TEXT")
-        if "user_id" not in profile_cols:
-            conn.executescript(
-                """
-                CREATE TABLE profiles_v2 (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    user_id INTEGER,
-                    profile_name TEXT NOT NULL,
-                    user_data_dir TEXT NOT NULL,
-                    credits_remaining INTEGER NOT NULL DEFAULT 50,
-                    daily_limit INTEGER NOT NULL DEFAULT 50,
-                    last_reset_at TEXT,
-                    account_email TEXT,
-                    last_synced_at TEXT,
-                    is_active INTEGER NOT NULL DEFAULT 1,
-                    created_at TEXT NOT NULL,
-                    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
-                    UNIQUE (user_id, profile_name)
-                );
-                INSERT INTO profiles_v2
-                    (id, user_id, profile_name, user_data_dir, credits_remaining, daily_limit,
-                     last_reset_at, account_email, last_synced_at, is_active, created_at)
-                SELECT
-                    id, NULL, profile_name, user_data_dir, credits_remaining, daily_limit,
-                    last_reset_at, account_email, last_synced_at, is_active, created_at
-                FROM profiles;
-                DROP TABLE profiles;
-                ALTER TABLE profiles_v2 RENAME TO profiles;
-                """
-            )
 
-        # Ensure legacy singleton worker_state row exists
+        # Ensure singleton worker_state row exists
         conn.execute(
             """
             INSERT OR IGNORE INTO worker_state (id, status, message, updated_at)
@@ -357,177 +289,40 @@ def init_db() -> None:
             (now,),
         )
 
-
-# ---------------------------------------------------------------------------
-# Users & Session Authentication (Multi-Tenant Isolation)
-# ---------------------------------------------------------------------------
-
-def hash_password(password: str) -> str:
-    """Hash a password with PBKDF2-HMAC-SHA256 and a random 16-byte salt."""
-    salt = secrets.token_hex(16)
-    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 120_000)
-    return f"pbkdf2_sha256${salt}${dk.hex()}"
-
-
-def verify_password(password: str, stored_hash: str) -> bool:
-    """Verify a plaintext password against a stored PBKDF2 hash."""
-    try:
-        scheme, salt, expected_hex = stored_hash.split("$", 2)
-        if scheme != "pbkdf2_sha256":
-            return False
-        dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 120_000)
-        return hmac.compare_digest(dk.hex(), expected_hex)
-    except Exception:
-        return False
-
-
-def _public_user_dict(row: sqlite3.Row | dict[str, Any]) -> dict[str, Any]:
-    item = dict(row)
-    item.pop("password_hash", None)
-    return item
-
-
-def get_user_by_id(user_id: int) -> dict[str, Any] | None:
-    with get_conn() as conn:
-        row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
-    return _public_user_dict(row) if row else None
-
-
-def get_user_by_api_token(api_token: str) -> dict[str, Any] | None:
-    if not api_token:
-        return None
-    with get_conn() as conn:
-        row = conn.execute("SELECT * FROM users WHERE api_token = ?", (api_token.strip(),)).fetchone()
-    return _public_user_dict(row) if row else None
-
-
-def register_user(
-    username: str,
-    email: str,
-    password: str,
-    display_name: str = "",
-) -> dict[str, Any]:
-    """Register a new user account. The very first user automatically claims any legacy local data."""
-    clean_user = re.sub(r"[^a-zA-Z0-9_.-]+", "", username.strip().lower())
-    clean_email = email.strip().lower()
-    if len(clean_user) < 3:
-        raise ValueError("ชื่อผู้ใช้ต้องมีอย่างน้อย 3 ตัวอักษร (a-z, 0-9, _, -)")
-    if "@" not in clean_email or "." not in clean_email:
-        raise ValueError("กรุณากรอกอีเมลให้ถูกต้อง")
-    if len(password) < 6:
-        raise ValueError("รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร")
-
-    disp = display_name.strip() or clean_user
-    pw_hash = hash_password(password)
-    api_token = f"fap_{secrets.token_urlsafe(32)}"
-    now = utc_now_iso()
-
-    with get_conn() as conn:
-        if conn.execute("SELECT 1 FROM users WHERE lower(username) = ?", (clean_user,)).fetchone():
-            raise ValueError(f"ชื่อผู้ใช้ '{clean_user}' ถูกใช้งานแล้ว")
-        if conn.execute("SELECT 1 FROM users WHERE lower(email) = ?", (clean_email,)).fetchone():
-            raise ValueError(f"อีเมล '{clean_email}' ถูกใช้งานแล้ว")
-
-        existing_users = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
-        cur = conn.execute(
-            """
-            INSERT INTO users (username, email, display_name, password_hash, api_token, created_at)
-            VALUES (?, ?, ?, ?, ?, ?)
-            """,
-            (clean_user, clean_email, disp, pw_hash, api_token, now),
-        )
-        user_id = int(cur.lastrowid)
-
-        conn.execute(
-            """
-            INSERT OR IGNORE INTO worker_states (user_id, status, message, updated_at)
-            VALUES (?, 'idle', 'พร้อมทำงาน', ?)
-            """,
-            (user_id, now),
-        )
-
-        # First registered account automatically inherits any pre-existing legacy local stories/profiles
-        if existing_users == 0:
-            conn.execute("UPDATE stories SET user_id = ? WHERE user_id IS NULL", (user_id,))
-            conn.execute("UPDATE profiles SET user_id = ? WHERE user_id IS NULL", (user_id,))
-
-    return get_user_by_id(user_id)  # type: ignore[return-value]
-
-
-def authenticate_user(identifier: str, password: str) -> dict[str, Any] | None:
-    """Authenticate by username or email + password."""
-    ident = identifier.strip().lower()
-    if not ident or not password:
-        return None
-    with get_conn() as conn:
-        row = conn.execute(
-            "SELECT * FROM users WHERE lower(username) = ? OR lower(email) = ?",
-            (ident, ident),
-        ).fetchone()
-    if not row or not verify_password(password, row["password_hash"]):
-        return None
-    return _public_user_dict(row)
-
-
-def create_session(user_id: int, days: int = 30) -> str:
-    """Create a persistent login session token."""
-    token = secrets.token_urlsafe(36)
-    now = utc_now()
-    expires = now + timedelta(days=days)
-    with get_conn() as conn:
-        conn.execute(
-            "INSERT INTO sessions (token, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)",
-            (token, user_id, expires.isoformat(), now.isoformat()),
-        )
-    return token
-
-
-def get_user_by_session(session_token: str | None) -> dict[str, Any] | None:
-    """Validate a session cookie token and return the owning user."""
-    if not session_token:
-        return None
-    now = utc_now()
-    with get_conn() as conn:
-        row = conn.execute(
-            """
-            SELECT u.*, s.expires_at
-            FROM sessions s
-            JOIN users u ON u.id = s.user_id
-            WHERE s.token = ?
-            """,
-            (session_token,),
-        ).fetchone()
-        if not row:
-            return None
-        exp = parse_iso(row["expires_at"])
-        if exp and now > exp:
-            conn.execute("DELETE FROM sessions WHERE token = ?", (session_token,))
-            return None
-    item = _public_user_dict(row)
-    item.pop("expires_at", None)
-    return item
-
-
-def delete_session(session_token: str | None) -> None:
-    if not session_token:
-        return
-    with get_conn() as conn:
-        conn.execute("DELETE FROM sessions WHERE token = ?", (session_token,))
-
-
-def rotate_user_api_token(user_id: int) -> str:
-    """Generate a new personal Worker Connector token for a user."""
-    new_token = f"fap_{secrets.token_urlsafe(32)}"
-    with get_conn() as conn:
-        conn.execute("UPDATE users SET api_token = ? WHERE id = ?", (new_token, user_id))
-    return new_token
+        # Seed existing profile directories or default profile_1
+        existing_count = conn.execute("SELECT COUNT(*) FROM profiles").fetchone()[0]
+        if existing_count == 0:
+            discovered = sorted(
+                p for p in PROFILES_DIR.iterdir() if p.is_dir() and not p.name.startswith(".")
+            )
+            if discovered:
+                for p in discovered:
+                    conn.execute(
+                        """
+                        INSERT OR IGNORE INTO profiles
+                            (profile_name, user_data_dir, credits_remaining, daily_limit, is_active, created_at)
+                        VALUES (?, ?, ?, ?, 1, ?)
+                        """,
+                        (p.name, to_relative_path(p), daily_limit, daily_limit, now),
+                    )
+            else:
+                default_dir = PROFILES_DIR / "profile_1"
+                default_dir.mkdir(parents=True, exist_ok=True)
+                conn.execute(
+                    """
+                    INSERT OR IGNORE INTO profiles
+                        (profile_name, user_data_dir, credits_remaining, daily_limit, is_active, created_at)
+                    VALUES (?, ?, ?, ?, 1, ?)
+                    """,
+                    ("profile_1", to_relative_path(default_dir), daily_limit, daily_limit, now),
+                )
 
 
 # ---------------------------------------------------------------------------
 # Stories CRUD
 # ---------------------------------------------------------------------------
 
-def sync_stories_from_folders(user_id: int | None = None) -> int:
+def sync_stories_from_folders() -> int:
     """Discover any story folders under ./projects/ not yet registered in SQLite."""
     added = 0
     if not PROJECTS_DIR.exists():
@@ -543,23 +338,21 @@ def sync_stories_from_folders(user_id: int | None = None) -> int:
                 title = child.name.replace("-", " ").replace("_", " ").title()
                 conn.execute(
                     """
-                    INSERT INTO stories (user_id, slug, title, synopsis, aspect_ratio, visual_style_prompt, created_at)
-                    VALUES (?, ?, ?, '', '16:9', '', ?)
+                    INSERT INTO stories (slug, title, synopsis, aspect_ratio, visual_style_prompt, created_at)
+                    VALUES (?, ?, '', '16:9', '', ?)
                     """,
-                    (user_id, slug, title, now),
+                    (slug, title, now),
                 )
                 ensure_story_dirs(slug)
                 added += 1
     return added
 
 
-def list_stories(user_id: int | None = None) -> list[dict[str, Any]]:
-    """List stories (scoped to user_id when provided) with character, episode, and scene counts."""
-    where_clause = "WHERE s.user_id = ?" if user_id is not None else ""
-    params: tuple[Any, ...] = (user_id,) if user_id is not None else ()
+def list_stories() -> list[dict[str, Any]]:
+    """List all stories with character, episode, and scene counts."""
     with get_conn() as conn:
         rows = conn.execute(
-            f"""
+            """
             SELECT
                 s.*,
                 (SELECT COUNT(*) FROM characters c WHERE c.story_id = s.id) AS character_count,
@@ -571,37 +364,23 @@ def list_stories(user_id: int | None = None) -> list[dict[str, Any]]:
                     JOIN episodes e ON e.id = sc.episode_id
                     WHERE e.story_id = s.id AND sc.status = 'completed') AS completed_scenes
             FROM stories s
-            {where_clause}
             ORDER BY s.created_at DESC
-            """,
-            params,
+            """
         ).fetchall()
     return [dict(r) for r in rows]
 
 
-def get_story_by_slug(story_slug: str, user_id: int | None = None) -> dict[str, Any] | None:
-    """Fetch a single story by its slug (enforcing user_id ownership when provided)."""
+def get_story_by_slug(story_slug: str) -> dict[str, Any] | None:
+    """Fetch a single story by its slug."""
     with get_conn() as conn:
-        if user_id is not None:
-            row = conn.execute(
-                "SELECT * FROM stories WHERE slug = ? AND user_id = ?",
-                (story_slug, user_id),
-            ).fetchone()
-        else:
-            row = conn.execute("SELECT * FROM stories WHERE slug = ?", (story_slug,)).fetchone()
+        row = conn.execute("SELECT * FROM stories WHERE slug = ?", (story_slug,)).fetchone()
     return dict(row) if row else None
 
 
-def get_story_by_id(story_id: int, user_id: int | None = None) -> dict[str, Any] | None:
+def get_story_by_id(story_id: int) -> dict[str, Any] | None:
     """Fetch a single story by its ID."""
     with get_conn() as conn:
-        if user_id is not None:
-            row = conn.execute(
-                "SELECT * FROM stories WHERE id = ? AND user_id = ?",
-                (story_id, user_id),
-            ).fetchone()
-        else:
-            row = conn.execute("SELECT * FROM stories WHERE id = ?", (story_id,)).fetchone()
+        row = conn.execute("SELECT * FROM stories WHERE id = ?", (story_id,)).fetchone()
     return dict(row) if row else None
 
 
@@ -610,9 +389,8 @@ def create_story(
     synopsis: str = "",
     aspect_ratio: str = "16:9",
     visual_style_prompt: str = "",
-    user_id: int | None = None,
 ) -> dict[str, Any]:
-    """Create a new story record owned by user_id and initialize its project directories."""
+    """Create a new story record and initialize its project directories."""
     title = title.strip()
     if not title:
         raise ValueError("Story title is required.")
@@ -631,10 +409,10 @@ def create_story(
 
         cursor = conn.execute(
             """
-            INSERT INTO stories (user_id, slug, title, synopsis, aspect_ratio, visual_style_prompt, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO stories (slug, title, synopsis, aspect_ratio, visual_style_prompt, created_at)
+            VALUES (?, ?, ?, ?, ?, ?)
             """,
-            (user_id, slug, title, synopsis.strip(), aspect_ratio, visual_style_prompt.strip(), now),
+            (slug, title, synopsis.strip(), aspect_ratio, visual_style_prompt.strip(), now),
         )
         story_id = cursor.lastrowid
 
@@ -648,10 +426,9 @@ def update_story(
     synopsis: str | None = None,
     aspect_ratio: str | None = None,
     visual_style_prompt: str | None = None,
-    user_id: int | None = None,
 ) -> dict[str, Any] | None:
     """Update editable fields of a story."""
-    story = get_story_by_slug(story_slug, user_id=user_id)
+    story = get_story_by_slug(story_slug)
     if not story:
         return None
     new_title = title.strip() if title is not None else story["title"]
@@ -672,19 +449,13 @@ def update_story(
             """,
             (new_title, new_synopsis, new_ratio, new_style, story["id"]),
         )
-    return get_story_by_slug(story_slug, user_id=user_id)
+    return get_story_by_slug(story_slug)
 
 
-def delete_story(story_slug: str, user_id: int | None = None) -> bool:
+def delete_story(story_slug: str) -> bool:
     """Delete a story from SQLite (files on disk are preserved safely)."""
     with get_conn() as conn:
-        if user_id is not None:
-            cur = conn.execute(
-                "DELETE FROM stories WHERE slug = ? AND user_id = ?",
-                (story_slug, user_id),
-            )
-        else:
-            cur = conn.execute("DELETE FROM stories WHERE slug = ?", (story_slug,))
+        cur = conn.execute("DELETE FROM stories WHERE slug = ?", (story_slug,))
         return cur.rowcount > 0
 
 
@@ -709,20 +480,10 @@ def list_characters(story_id: int) -> list[dict[str, Any]]:
     return result
 
 
-def get_character(character_id: int, user_id: int | None = None) -> dict[str, Any] | None:
-    """Fetch a single character by ID (enforcing parent story ownership when user_id provided)."""
+def get_character(character_id: int) -> dict[str, Any] | None:
+    """Fetch a single character by ID."""
     with get_conn() as conn:
-        if user_id is not None:
-            row = conn.execute(
-                """
-                SELECT c.* FROM characters c
-                JOIN stories s ON s.id = c.story_id
-                WHERE c.id = ? AND s.user_id = ?
-                """,
-                (character_id, user_id),
-            ).fetchone()
-        else:
-            row = conn.execute("SELECT * FROM characters WHERE id = ?", (character_id,)).fetchone()
+        row = conn.execute("SELECT * FROM characters WHERE id = ?", (character_id,)).fetchone()
     if not row:
         return None
     item = dict(row)
@@ -765,10 +526,8 @@ def create_character(
     return get_character(char_id)  # type: ignore[return-value]
 
 
-def delete_character(character_id: int, user_id: int | None = None) -> bool:
+def delete_character(character_id: int) -> bool:
     """Delete a character from the vault."""
-    if user_id is not None and not get_character(character_id, user_id=user_id):
-        return False
     with get_conn() as conn:
         cur = conn.execute("DELETE FROM characters WHERE id = ?", (character_id,))
         return cur.rowcount > 0
@@ -799,33 +558,20 @@ def list_episodes(story_id: int) -> list[dict[str, Any]]:
     return [dict(r) for r in rows]
 
 
-def get_episode(episode_id: int, user_id: int | None = None) -> dict[str, Any] | None:
-    """Fetch an episode along with parent story slug, title, and user_id."""
+def get_episode(episode_id: int) -> dict[str, Any] | None:
+    """Fetch an episode along with parent story slug and title."""
     with get_conn() as conn:
-        if user_id is not None:
-            row = conn.execute(
-                """
-                SELECT e.*, s.user_id AS user_id, s.slug AS story_slug, s.title AS story_title,
-                       s.aspect_ratio AS story_aspect_ratio,
-                       s.visual_style_prompt AS story_visual_style_prompt
-                FROM episodes e
-                JOIN stories s ON s.id = e.story_id
-                WHERE e.id = ? AND s.user_id = ?
-                """,
-                (episode_id, user_id),
-            ).fetchone()
-        else:
-            row = conn.execute(
-                """
-                SELECT e.*, s.user_id AS user_id, s.slug AS story_slug, s.title AS story_title,
-                       s.aspect_ratio AS story_aspect_ratio,
-                       s.visual_style_prompt AS story_visual_style_prompt
-                FROM episodes e
-                JOIN stories s ON s.id = e.story_id
-                WHERE e.id = ?
-                """,
-                (episode_id,),
-            ).fetchone()
+        row = conn.execute(
+            """
+            SELECT e.*, s.slug AS story_slug, s.title AS story_title,
+                   s.aspect_ratio AS story_aspect_ratio,
+                   s.visual_style_prompt AS story_visual_style_prompt
+            FROM episodes e
+            JOIN stories s ON s.id = e.story_id
+            WHERE e.id = ?
+            """,
+            (episode_id,),
+        ).fetchone()
     return dict(row) if row else None
 
 
@@ -862,10 +608,8 @@ def create_episode(
     return get_episode(episode_id)  # type: ignore[return-value]
 
 
-def delete_episode(episode_id: int, user_id: int | None = None) -> bool:
+def delete_episode(episode_id: int) -> bool:
     """Delete an episode and its scenes."""
-    if user_id is not None and not get_episode(episode_id, user_id=user_id):
-        return False
     with get_conn() as conn:
         cur = conn.execute("DELETE FROM episodes WHERE id = ?", (episode_id,))
         return cur.rowcount > 0
@@ -950,37 +694,22 @@ def list_scenes(episode_id: int) -> list[dict[str, Any]]:
     return [_hydrate_scene(r, char_map) for r in rows]
 
 
-def get_scene(scene_id: int, user_id: int | None = None) -> dict[str, Any] | None:
+def get_scene(scene_id: int) -> dict[str, Any] | None:
     """Fetch a single scene with full episode, story, and character image resolution."""
     with get_conn() as conn:
-        if user_id is not None:
-            row = conn.execute(
-                """
-                SELECT sc.*, e.code AS episode_code, e.episode_number, e.title AS episode_title,
-                       e.story_id, s.user_id AS user_id, s.slug AS story_slug, s.title AS story_title,
-                       s.aspect_ratio AS story_aspect_ratio,
-                       s.visual_style_prompt AS story_visual_style_prompt
-                FROM scenes sc
-                JOIN episodes e ON e.id = sc.episode_id
-                JOIN stories s ON s.id = e.story_id
-                WHERE sc.id = ? AND s.user_id = ?
-                """,
-                (scene_id, user_id),
-            ).fetchone()
-        else:
-            row = conn.execute(
-                """
-                SELECT sc.*, e.code AS episode_code, e.episode_number, e.title AS episode_title,
-                       e.story_id, s.user_id AS user_id, s.slug AS story_slug, s.title AS story_title,
-                       s.aspect_ratio AS story_aspect_ratio,
-                       s.visual_style_prompt AS story_visual_style_prompt
-                FROM scenes sc
-                JOIN episodes e ON e.id = sc.episode_id
-                JOIN stories s ON s.id = e.story_id
-                WHERE sc.id = ?
-                """,
-                (scene_id,),
-            ).fetchone()
+        row = conn.execute(
+            """
+            SELECT sc.*, e.code AS episode_code, e.episode_number, e.title AS episode_title,
+                   e.story_id, s.slug AS story_slug, s.title AS story_title,
+                   s.aspect_ratio AS story_aspect_ratio,
+                   s.visual_style_prompt AS story_visual_style_prompt
+            FROM scenes sc
+            JOIN episodes e ON e.id = sc.episode_id
+            JOIN stories s ON s.id = e.story_id
+            WHERE sc.id = ?
+            """,
+            (scene_id,),
+        ).fetchone()
     if not row:
         return None
     characters = list_characters(row["story_id"])
@@ -1171,15 +900,20 @@ def import_scenes_from_script(
 # Pre-flight Check & Queue Approval
 # ---------------------------------------------------------------------------
 
-def run_episode_preflight(episode_id: int, user_id: int | None = None) -> dict[str, Any]:
-    """Validate an episode before adding its scenes to the generation queue."""
-    episode = get_episode(episode_id, user_id=user_id)
+def run_episode_preflight(episode_id: int) -> dict[str, Any]:
+    """Validate an episode before adding its scenes to the generation queue.
+
+    Verifies:
+    1. Every @character_tag referenced in scene prompts maps to a Character Vault entry
+       with a valid image file on disk.
+    2. Total credit cost of pending scenes vs. available daily quota across active profiles.
+    """
+    episode = get_episode(episode_id)
     if not episode:
         raise ValueError("Episode not found.")
 
-    owner_id = user_id if user_id is not None else episode.get("user_id")
     scenes = list_scenes(episode_id)
-    quota = get_quota_summary(user_id=owner_id)
+    quota = get_quota_summary()
 
     queueable_scenes = [s for s in scenes if s["status"] in ("draft", "failed", "queued")]
     total_credit_cost = sum(int(s["credit_cost"]) for s in queueable_scenes)
@@ -1267,9 +1001,9 @@ def run_episode_preflight(episode_id: int, user_id: int | None = None) -> dict[s
     }
 
 
-def approve_episode_to_queue(episode_id: int, user_id: int | None = None) -> dict[str, Any]:
+def approve_episode_to_queue(episode_id: int) -> dict[str, Any]:
     """Run pre-flight check and move all draft/failed scenes in the episode to 'queued'."""
-    report = run_episode_preflight(episode_id, user_id=user_id)
+    report = run_episode_preflight(episode_id)
     if not report["all_tags_valid"]:
         raise ValueError("Pre-flight failed: fix missing @character_tag reference images first.")
     if report["queueable_scene_count"] == 0:
@@ -1292,54 +1026,35 @@ def approve_episode_to_queue(episode_id: int, user_id: int | None = None) -> dic
     return report
 
 
-def get_next_queued_scene(user_id: int | None = None) -> dict[str, Any] | None:
-    """Fetch the next queued scene in FIFO order (scoped to user_id when provided)."""
+def get_next_queued_scene() -> dict[str, Any] | None:
+    """Fetch the next queued scene in FIFO order (oldest episode, lowest scene_number)."""
     with get_conn() as conn:
-        if user_id is not None:
-            row = conn.execute(
-                """
-                SELECT sc.id
-                FROM scenes sc
-                JOIN episodes e ON e.id = sc.episode_id
-                JOIN stories s ON s.id = e.story_id
-                WHERE sc.status = 'queued' AND s.user_id = ?
-                ORDER BY e.created_at ASC, e.episode_number ASC, sc.scene_number ASC
-                LIMIT 1
-                """,
-                (user_id,),
-            ).fetchone()
-        else:
-            row = conn.execute(
-                """
-                SELECT sc.id
-                FROM scenes sc
-                JOIN episodes e ON e.id = sc.episode_id
-                WHERE sc.status = 'queued'
-                ORDER BY e.created_at ASC, e.episode_number ASC, sc.scene_number ASC
-                LIMIT 1
-                """
-            ).fetchone()
+        row = conn.execute(
+            """
+            SELECT sc.id
+            FROM scenes sc
+            JOIN episodes e ON e.id = sc.episode_id
+            WHERE sc.status = 'queued'
+            ORDER BY e.created_at ASC, e.episode_number ASC, sc.scene_number ASC
+            LIMIT 1
+            """
+        ).fetchone()
     if not row:
         return None
     return get_scene(int(row["id"]))
 
 
 # ---------------------------------------------------------------------------
-# Multi-Account Profile Pool & Smart Quota Scheduling (Per-User Isolated)
+# Multi-Account Profile Pool & Smart Quota Scheduling
 # ---------------------------------------------------------------------------
 
-def refresh_profile_quotas(user_id: int | None = None) -> list[dict[str, Any]]:
+def refresh_profile_quotas() -> list[dict[str, Any]]:
     """Reset any profile whose 24h + 5m window has elapsed since first generation."""
     daily_default, reset_window = get_quota_settings()
     now = utc_now()
 
     with get_conn() as conn:
-        if user_id is not None:
-            rows = conn.execute(
-                "SELECT * FROM profiles WHERE user_id = ? ORDER BY id ASC", (user_id,)
-            ).fetchall()
-        else:
-            rows = conn.execute("SELECT * FROM profiles ORDER BY id ASC").fetchall()
+        rows = conn.execute("SELECT * FROM profiles ORDER BY id ASC").fetchall()
         for row in rows:
             last_reset = parse_iso(row["last_reset_at"])
             if last_reset is not None and now >= last_reset + reset_window:
@@ -1353,21 +1068,16 @@ def refresh_profile_quotas(user_id: int | None = None) -> list[dict[str, Any]]:
                     (limit, row["id"]),
                 )
 
-    return list_profiles(user_id=user_id)
+    return list_profiles()
 
 
-def list_profiles(user_id: int | None = None) -> list[dict[str, Any]]:
-    """Return configured Chrome profiles (scoped to user_id when provided)."""
+def list_profiles() -> list[dict[str, Any]]:
+    """Return all configured Chrome profiles enriched with reset timing metadata."""
     _, reset_window = get_quota_settings()
     now = utc_now()
 
     with get_conn() as conn:
-        if user_id is not None:
-            rows = conn.execute(
-                "SELECT * FROM profiles WHERE user_id = ? ORDER BY id ASC", (user_id,)
-            ).fetchall()
-        else:
-            rows = conn.execute("SELECT * FROM profiles ORDER BY id ASC").fetchall()
+        rows = conn.execute("SELECT * FROM profiles ORDER BY id ASC").fetchall()
 
     profiles: list[dict[str, Any]] = []
     for row in rows:
@@ -1392,31 +1102,26 @@ def list_profiles(user_id: int | None = None) -> list[dict[str, Any]]:
     return profiles
 
 
-def get_profile(profile_id: int, user_id: int | None = None) -> dict[str, Any] | None:
-    """Fetch a single profile by ID (optionally enforcing user_id ownership)."""
-    for prof in list_profiles(user_id=user_id):
+def get_profile(profile_id: int) -> dict[str, Any] | None:
+    """Fetch a single profile by ID."""
+    for prof in list_profiles():
         if prof["id"] == profile_id:
             return prof
     return None
 
 
-def get_profile_by_name(profile_name: str, user_id: int | None = None) -> dict[str, Any] | None:
+def get_profile_by_name(profile_name: str) -> dict[str, Any] | None:
     """Fetch a single profile by name."""
-    for prof in list_profiles(user_id=user_id):
+    for prof in list_profiles():
         if prof["profile_name"] == profile_name:
             return prof
     return None
 
 
-def get_next_profile_name(user_id: int | None = None) -> str:
-    """Return the next available sequential profile name for this user (profile_1, profile_2...)."""
+def get_next_profile_name() -> str:
+    """Return the next available sequential profile name (e.g., profile_2, profile_3)."""
     with get_conn() as conn:
-        if user_id is not None:
-            rows = conn.execute(
-                "SELECT profile_name FROM profiles WHERE user_id = ?", (user_id,)
-            ).fetchall()
-        else:
-            rows = conn.execute("SELECT profile_name FROM profiles").fetchall()
+        rows = conn.execute("SELECT profile_name FROM profiles").fetchall()
     existing = {r["profile_name"].lower() for r in rows}
     idx = 1
     while f"profile_{idx}" in existing:
@@ -1424,51 +1129,34 @@ def get_next_profile_name(user_id: int | None = None) -> str:
     return f"profile_{idx}"
 
 
-def create_profile(
-    profile_name: str = "",
-    daily_limit: int | None = None,
-    user_id: int | None = None,
-) -> dict[str, Any]:
-    """Create a new persistent Chrome profile directory and database record for user_id."""
+def create_profile(profile_name: str = "", daily_limit: int | None = None) -> dict[str, Any]:
+    """Create a new persistent Chrome profile directory and database record."""
     raw = (profile_name or "").strip()
     clean_name = re.sub(r"[^a-zA-Z0-9_-]+", "_", raw).strip("_")
     if not clean_name:
-        clean_name = get_next_profile_name(user_id=user_id)
+        clean_name = get_next_profile_name()
 
     default_limit, _ = get_quota_settings()
     limit = int(daily_limit if daily_limit is not None else default_limit)
-    if user_id is not None:
-        profile_dir = PROFILES_DIR / f"u{user_id}" / clean_name
-    else:
-        profile_dir = PROFILES_DIR / clean_name
+    profile_dir = PROFILES_DIR / clean_name
     profile_dir.mkdir(parents=True, exist_ok=True)
     now = utc_now_iso()
 
     with get_conn() as conn:
-        if user_id is not None:
-            dup = conn.execute(
-                "SELECT 1 FROM profiles WHERE user_id = ? AND lower(profile_name) = lower(?)",
-                (user_id, clean_name),
-            ).fetchone()
-        else:
-            dup = conn.execute(
-                "SELECT 1 FROM profiles WHERE user_id IS NULL AND lower(profile_name) = lower(?)",
-                (clean_name,),
-            ).fetchone()
-        if dup:
-            suggested = get_next_profile_name(user_id=user_id)
+        if conn.execute("SELECT 1 FROM profiles WHERE lower(profile_name) = lower(?)", (clean_name,)).fetchone():
+            suggested = get_next_profile_name()
             raise ValueError(f"มีโปรไฟล์ชื่อ '{clean_name}' อยู่แล้ว กรุณาใช้ชื่ออื่น เช่น {suggested}")
         cur = conn.execute(
             """
             INSERT INTO profiles
-                (user_id, profile_name, user_data_dir, credits_remaining, daily_limit, is_active, created_at)
-            VALUES (?, ?, ?, ?, ?, 1, ?)
+                (profile_name, user_data_dir, credits_remaining, daily_limit, is_active, created_at)
+            VALUES (?, ?, ?, ?, 1, ?)
             """,
-            (user_id, clean_name, to_relative_path(profile_dir), limit, limit, now),
+            (clean_name, to_relative_path(profile_dir), limit, limit, now),
         )
         profile_id = cur.lastrowid
 
-    return get_profile(profile_id, user_id=user_id)  # type: ignore[return-value]
+    return get_profile(profile_id)  # type: ignore[return-value]
 
 
 def update_profile(
@@ -1479,10 +1167,9 @@ def update_profile(
     account_email: str | None = None,
     mark_synced: bool = False,
     reset_cycle: bool = False,
-    user_id: int | None = None,
 ) -> dict[str, Any] | None:
     """Update a profile's active flag, credits, limit, email, or manually reset its cycle."""
-    prof = get_profile(profile_id, user_id=user_id)
+    prof = get_profile(profile_id)
     if not prof:
         return None
 
@@ -1496,6 +1183,7 @@ def update_profile(
         if new_credits > new_limit:
             new_limit = new_credits
         new_last_reset = prof["last_reset_at"]
+        # If synced real credits show partial consumption in a fresh cycle, start reset timer
         if mark_synced and new_credits < new_limit and new_last_reset is None:
             new_last_reset = utc_now_iso()
         elif mark_synced and new_credits >= new_limit:
@@ -1514,24 +1202,23 @@ def update_profile(
             """,
             (new_active, new_credits, new_limit, new_last_reset, new_email, new_synced, profile_id),
         )
-    return get_profile(profile_id, user_id=user_id)
+    return get_profile(profile_id)
 
 
-def delete_profile(profile_id: int, user_id: int | None = None) -> bool:
-    """Delete a profile record from SQLite (enforcing user_id ownership when provided)."""
+def delete_profile(profile_id: int) -> bool:
+    """Delete a profile record from SQLite (browser folder preserved on disk)."""
     with get_conn() as conn:
-        if user_id is not None:
-            cur = conn.execute(
-                "DELETE FROM profiles WHERE id = ? AND user_id = ?", (profile_id, user_id)
-            )
-        else:
-            cur = conn.execute("DELETE FROM profiles WHERE id = ?", (profile_id,))
+        cur = conn.execute("DELETE FROM profiles WHERE id = ?", (profile_id,))
         return cur.rowcount > 0
 
 
-def select_available_profile(required_credits: int, user_id: int | None = None) -> dict[str, Any] | None:
-    """Refresh quotas and pick an active profile with enough credits for the next scene."""
-    profiles = refresh_profile_quotas(user_id=user_id)
+def select_available_profile(required_credits: int) -> dict[str, Any] | None:
+    """Refresh quotas and pick an active profile with enough credits for the next scene.
+
+    Prefers profiles whose 24h cycle is already underway so fresh profiles keep their
+    reset clock unstarted until needed.
+    """
+    profiles = refresh_profile_quotas()
     eligible = [
         p
         for p in profiles
@@ -1539,6 +1226,7 @@ def select_available_profile(required_credits: int, user_id: int | None = None) 
     ]
     if not eligible:
         return None
+    # Active-cycle profiles first (last_reset_at is not None), then highest remaining credits
     eligible.sort(
         key=lambda p: (
             1 if p["last_reset_at"] is None else 0,
@@ -1559,6 +1247,7 @@ def deduct_profile_credits(profile_id: int, credit_cost: int) -> dict[str, Any] 
         current_credits = int(row["credits_remaining"])
         daily_limit = int(row["daily_limit"])
         new_credits = max(0, current_credits - int(credit_cost))
+        # First generation in the 24h cycle starts the reset timer
         last_reset_at = row["last_reset_at"]
         if last_reset_at is None or current_credits >= daily_limit:
             last_reset_at = now
@@ -1573,9 +1262,9 @@ def deduct_profile_credits(profile_id: int, credit_cost: int) -> dict[str, Any] 
     return get_profile(profile_id)
 
 
-def get_earliest_reset_info(user_id: int | None = None) -> dict[str, Any] | None:
+def get_earliest_reset_info() -> dict[str, Any] | None:
     """Return countdown details for the earliest active profile scheduled to reset."""
-    profiles = refresh_profile_quotas(user_id=user_id)
+    profiles = refresh_profile_quotas()
     candidates = [
         p for p in profiles if p["is_active"] and p["resets_at"] is not None
     ]
@@ -1591,53 +1280,29 @@ def get_earliest_reset_info(user_id: int | None = None) -> dict[str, Any] | None
     }
 
 
-def get_quota_summary(user_id: int | None = None) -> dict[str, Any]:
-    """Return full quota dashboard summary scoped to user_id when provided."""
-    profiles = refresh_profile_quotas(user_id=user_id)
+def get_quota_summary() -> dict[str, Any]:
+    """Return full quota dashboard summary across all profiles and queued scenes."""
+    profiles = refresh_profile_quotas()
     active_profiles = [p for p in profiles if p["is_active"]]
     total_available = sum(int(p["credits_remaining"]) for p in active_profiles)
     total_capacity = sum(int(p["daily_limit"]) for p in active_profiles)
 
     with get_conn() as conn:
-        if user_id is not None:
-            q_row = conn.execute(
-                """
-                SELECT
-                    COUNT(*) AS queued_count,
-                    COALESCE(SUM(sc.credit_cost), 0) AS queued_credits
-                FROM scenes sc
-                JOIN episodes e ON e.id = sc.episode_id
-                JOIN stories s ON s.id = e.story_id
-                WHERE sc.status = 'queued' AND s.user_id = ?
-                """,
-                (user_id,),
-            ).fetchone()
-            p_row = conn.execute(
-                """
-                SELECT COUNT(*) AS processing_count
-                FROM scenes sc
-                JOIN episodes e ON e.id = sc.episode_id
-                JOIN stories s ON s.id = e.story_id
-                WHERE sc.status = 'processing' AND s.user_id = ?
-                """,
-                (user_id,),
-            ).fetchone()
-        else:
-            q_row = conn.execute(
-                """
-                SELECT
-                    COUNT(*) AS queued_count,
-                    COALESCE(SUM(credit_cost), 0) AS queued_credits
-                FROM scenes
-                WHERE status = 'queued'
-                """
-            ).fetchone()
-            p_row = conn.execute(
-                "SELECT COUNT(*) AS processing_count FROM scenes WHERE status = 'processing'"
-            ).fetchone()
+        q_row = conn.execute(
+            """
+            SELECT
+                COUNT(*) AS queued_count,
+                COALESCE(SUM(credit_cost), 0) AS queued_credits
+            FROM scenes
+            WHERE status = 'queued'
+            """
+        ).fetchone()
+        p_row = conn.execute(
+            "SELECT COUNT(*) AS processing_count FROM scenes WHERE status = 'processing'"
+        ).fetchone()
 
-    earliest_reset = get_earliest_reset_info(user_id=user_id)
-    worker = get_worker_state(user_id=user_id)
+    earliest_reset = get_earliest_reset_info()
+    worker = get_worker_state()
 
     return {
         "profiles": profiles,
@@ -1653,23 +1318,20 @@ def get_quota_summary(user_id: int | None = None) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
-# Worker State Tracking (Per-User or Global)
+# Worker State Tracking
 # ---------------------------------------------------------------------------
 
-def get_worker_state(user_id: int | None = None) -> dict[str, Any]:
-    """Return current worker status row for user_id (or global singleton if None)."""
+def get_worker_state() -> dict[str, Any]:
+    """Return current worker status row."""
     with get_conn() as conn:
-        if user_id is not None:
-            row = conn.execute("SELECT * FROM worker_states WHERE user_id = ?", (user_id,)).fetchone()
-        else:
-            row = conn.execute("SELECT * FROM worker_state WHERE id = 1").fetchone()
+        row = conn.execute("SELECT * FROM worker_state WHERE id = 1").fetchone()
     if not row:
         return {
             "status": "idle",
             "current_scene_id": None,
             "active_profile": None,
             "next_reset_at": None,
-            "message": "พร้อมทำงาน",
+            "message": "Worker idle",
             "updated_at": utc_now_iso(),
         }
     return dict(row)
@@ -1681,35 +1343,17 @@ def set_worker_state(
     current_scene_id: int | None = None,
     active_profile: str | None = None,
     next_reset_at: str | None = None,
-    user_id: int | None = None,
 ) -> dict[str, Any]:
-    """Update worker state for user_id (and global row when user_id is None)."""
+    """Update singleton worker_state row."""
     now = utc_now_iso()
     with get_conn() as conn:
-        if user_id is not None:
-            conn.execute(
-                """
-                INSERT INTO worker_states
-                    (user_id, status, current_scene_id, active_profile, next_reset_at, message, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT(user_id) DO UPDATE SET
-                    status = excluded.status,
-                    current_scene_id = excluded.current_scene_id,
-                    active_profile = excluded.active_profile,
-                    next_reset_at = excluded.next_reset_at,
-                    message = excluded.message,
-                    updated_at = excluded.updated_at
-                """,
-                (user_id, status, current_scene_id, active_profile, next_reset_at, message, now),
-            )
-        else:
-            conn.execute(
-                """
-                UPDATE worker_state
-                SET status = ?, current_scene_id = ?, active_profile = ?,
-                    next_reset_at = ?, message = ?, updated_at = ?
-                WHERE id = 1
-                """,
-                (status, current_scene_id, active_profile, next_reset_at, message, now),
-            )
-    return get_worker_state(user_id=user_id)
+        conn.execute(
+            """
+            UPDATE worker_state
+            SET status = ?, current_scene_id = ?, active_profile = ?,
+                next_reset_at = ?, message = ?, updated_at = ?
+            WHERE id = 1
+            """,
+            (status, current_scene_id, active_profile, next_reset_at, message, now),
+        )
+    return get_worker_state()

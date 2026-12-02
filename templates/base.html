@@ -122,9 +122,9 @@
 
         {% if cloud_web_only %}
         <button
-          onclick="openWorkerConnectModal()"
-          class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium bg-white text-zinc-950 hover:bg-zinc-200 transition">
-          เชื่อม PC
+          onclick="showToast('โหมดเว็บ Cloud: รัน run_cloud_worker.bat บนคอม Windows เพื่อดึงคิวมาเจนวิดีโออัตโนมัติ', 'info')"
+          class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium bg-white/[0.06] text-zinc-200 border border-white/[0.1] hover:bg-white/[0.12] transition">
+          เจนบน PC
         </button>
         {% else %}
         <button
@@ -135,50 +135,9 @@
           {% if worker_managed_running %}หยุด Worker{% else %}เริ่ม Worker{% endif %}
         </button>
         {% endif %}
-
-        {% if current_user %}
-        <div class="hidden sm:flex items-center gap-2 pl-2.5 pr-1.5 py-1 rounded-full bg-white/[0.03] border border-white/[0.08] text-xs">
-          <span class="text-zinc-300 font-medium max-w-[110px] truncate">{{ current_user.display_name }}</span>
-          <button onclick="logoutUser()" class="px-2 py-0.5 rounded-full bg-white/[0.06] hover:bg-rose-500/20 text-[11px] text-zinc-400 hover:text-rose-200 transition">ออก</button>
-        </div>
-        {% endif %}
       </div>
     </div>
   </header>
-
-  <!-- Personal PC Worker Connector Modal -->
-  {% if current_user %}
-  <div id="worker-connect-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-elevated border border-white/[0.1] rounded-2xl max-w-xl w-full p-6 shadow-2xl space-y-4">
-      <div class="flex items-center justify-between">
-        <div>
-          <h3 class="text-base font-semibold text-white">เชื่อมต่อตัวเจน Google Flow บนคอมของคุณ</h3>
-          <p class="text-xs text-zinc-500 mt-0.5">ใช้ Token ส่วนตัวของบัญชี <span class="text-zinc-200 font-mono">{{ current_user.username }}</span> เพื่อดึงเฉพาะคิวของคุณมาเจนคลิป</p>
-        </div>
-        <button onclick="document.getElementById('worker-connect-modal').classList.add('hidden')" class="w-7 h-7 rounded-lg hover:bg-white/[0.06] text-zinc-400 hover:text-white flex items-center justify-center">&times;</button>
-      </div>
-
-      <div class="space-y-3 text-xs">
-        <div>
-          <div class="text-zinc-400 mb-1">1. ล็อกอินบัญชี Google Flow บนคอมของคุณ (ทำครั้งเดียวต่อบัญชี):</div>
-          <code class="block p-3 rounded-xl bg-canvas border border-white/[0.08] font-mono text-zinc-200 select-all">python setup_profile.py profile_1</code>
-        </div>
-        <div>
-          <div class="text-zinc-400 mb-1 flex items-center justify-between">
-            <span>2. รันคำสั่งนี้เพื่อเชื่อมคิวและอัปโหลดคลิป .mp4 ขึ้นบัญชีของคุณอัตโนมัติ:</span>
-            <button onclick="copyWorkerCommand()" class="text-white hover:underline">คัดลอกคำสั่ง</button>
-          </div>
-          <code id="worker-connect-cmd" class="block p-3 rounded-xl bg-canvas border border-white/[0.08] font-mono text-emerald-300 break-all select-all">python worker.py --server {{ server_origin }} --token {{ current_user.api_token }}</code>
-        </div>
-      </div>
-
-      <div class="pt-3 border-t border-white/[0.07] flex items-center justify-between">
-        <button onclick="rotateWorkerToken()" class="text-xs text-zinc-500 hover:text-amber-300 transition">สร้าง Token ใหม่ (ยกเลิกอันเก่า)</button>
-        <button onclick="document.getElementById('worker-connect-modal').classList.add('hidden')" class="px-4 py-2 rounded-xl text-xs font-semibold bg-white text-zinc-950 hover:bg-zinc-200 transition">ปิด</button>
-      </div>
-    </div>
-  </div>
-  {% endif %}
 
   <!-- Toast Container -->
   <div id="toast-container" class="fixed bottom-6 right-6 z-50 flex flex-col gap-2 max-w-sm"></div>
@@ -294,37 +253,6 @@
       } catch (_err) {
         // Ignore transient network errors
       }
-    }
-
-    function openWorkerConnectModal() {
-      const el = document.getElementById('worker-connect-modal');
-      if (el) el.classList.remove('hidden');
-    }
-
-    function copyWorkerCommand() {
-      const el = document.getElementById('worker-connect-cmd');
-      if (!el) return;
-      navigator.clipboard.writeText(el.textContent.trim());
-      showToast('คัดลอกคำสั่งเชื่อมต่อ PC Worker เรียบร้อย', 'success');
-    }
-
-    async function rotateWorkerToken() {
-      if (!confirm('สร้าง Token ใหม่? คำสั่งเก่าที่เคยรันไว้จะใช้งานไม่ได้')) return;
-      try {
-        const res = await fetch('/api/auth/rotate-token', { method: 'POST' });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || 'ไม่สามารถสร้าง Token ใหม่ได้');
-        const el = document.getElementById('worker-connect-cmd');
-        if (el) el.textContent = `python worker.py --server ${window.location.origin} --token ${data.api_token}`;
-        showToast('สร้าง Token ใหม่เรียบร้อยแล้ว', 'success');
-      } catch (err) {
-        showToast(err.message, 'error');
-      }
-    }
-
-    async function logoutUser() {
-      await fetch('/api/auth/logout', { method: 'POST' });
-      window.location.href = '/login';
     }
 
     async function triggerCloudRestore() {

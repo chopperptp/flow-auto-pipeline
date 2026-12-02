@@ -16,3 +16,7 @@ services:
         value: "chopperptp/flow-auto-pipeline-storage"
       - key: HF_TOKEN
         sync: false
+      - key: APP_ACCESS_USER
+        value: "admin"
+      - key: APP_ACCESS_PASSWORD
+        sync: false
