@@ -1,8 +1,12 @@
 {
   "google_flow_url": "https://labs.google/fx/tools/flow",
   "server": {
-    "host": "0.0.0.0",
+    "host": "127.0.0.1",
     "port": 8000
+  },
+  "ai_planner": {
+    "gemini_api_key": "",
+    "gemini_model": "gemini-3.5-flash-lite"
   },
   "quota": {
     "daily_credits_per_profile": 50,
@@ -10,26 +14,56 @@
     "reset_buffer_minutes": 5
   },
   "models": {
-    "Omni 1.1 (10s)": {
-      "credit_cost": 15,
+    "Omni 1.2 Draft 360p (10s)": {
+      "credit_cost": 10,
       "duration_seconds": 10,
-      "flow_label": "Omni 1.1",
-      "description": "High quality 10s generation (max 3 clips / 45 credits per 24h profile cycle)"
+      "resolution": "360p",
+      "credits_per_second": 1,
+      "flow_label": "Omni 1.2",
+      "description": "1 เครดิต/วิ · 10 วินาที = 10 เครดิต (คุ้มสุดสำหรับวางสตอรีบอร์ด/บัญชีฟรี 50 cr = 5 ช็อต/วัน)"
     },
-    "Veo 3.1 Lite": {
+    "Omni 1.2 Flash 720p (10s)": {
+      "credit_cost": 30,
+      "duration_seconds": 10,
+      "resolution": "720p",
+      "credits_per_second": 3,
+      "flow_label": "Omni 1.2",
+      "description": "3 เครดิต/วิ · 10 วินาที = 30 เครดิต (ภาพคมชัด 720p คุณภาพสูง)"
+    },
+    "Omni 1.2 Flash 720p (5s)": {
+      "credit_cost": 15,
+      "duration_seconds": 5,
+      "resolution": "720p",
+      "credits_per_second": 3,
+      "flow_label": "Omni 1.2",
+      "description": "3 เครดิต/วิ · 5 วินาที = 15 เครดิต (ช็อตสั้นกระชับ 720p)"
+    },
+    "Omni 1.2 Draft 360p (5s)": {
+      "credit_cost": 5,
+      "duration_seconds": 5,
+      "resolution": "360p",
+      "credits_per_second": 1,
+      "flow_label": "Omni 1.2",
+      "description": "1 เครดิต/วิ · 5 วินาที = 5 เครดิต (ประหยัดสุด 50 cr = 10 ช็อต/วัน)"
+    },
+    "Omni 1.2 Flash 720p (15s · Pro)": {
+      "credit_cost": 60,
+      "duration_seconds": 15,
+      "resolution": "720p",
+      "credits_per_second": 4,
+      "flow_label": "Omni 1.2",
+      "description": "15 วินาที = 60 เครดิต (สำหรับบัญชี Pro/Ultra — 10 วิแรก 3 cr/วิ + 5 วิท้าย 6 cr/วิ)"
+    },
+    "Veo 3.1 Lite 720p (8s)": {
       "credit_cost": 10,
       "duration_seconds": 8,
+      "resolution": "720p",
+      "credits_per_second": 1.25,
       "flow_label": "Veo 3.1 Lite",
-      "description": "Fast & balanced generation (max 5 clips / 50 credits per 24h profile cycle)"
-    },
-    "Draft 360p (10s)": {
-      "credit_cost": 10,
-      "duration_seconds": 10,
-      "flow_label": "Draft 360p",
-      "description": "Quick storyboard/draft 10s generation (max 5 clips / 50 credits per 24h profile cycle)"
+      "description": "8 วินาที = 10 เครดิต/คลิป (คุ้มค่ามากสำหรับภาพ 720p บัญชีฟรี 50 cr = 5 ช็อต/วัน)"
     }
   },
-  "default_model": "Omni 1.1 (10s)",
+  "default_model": "Omni 1.2 Draft 360p (10s)",
   "worker": {
     "poll_interval_seconds": 10,
     "generation_timeout_seconds": 480,
@@ -61,8 +95,21 @@
       "button:has-text('Ingredients to Video')",
       "[role='menuitem']:has-text('Ingredients')",
       "[role='option']:has-text('Ingredients')",
+      "button:has-text('Frames to Video')",
+      "[role='option']:has-text('Frames to Video')",
       "button:has-text('Image to Video')",
-      "[role='option']:has-text('Image to Video')"
+      "[role='option']:has-text('Image to Video')",
+      "button:has-text('ภาพเป็นวิดีโอ')"
+    ],
+    "mode_image_option": [
+      "button:has-text('Create Image')",
+      "[role='menuitem']:has-text('Create Image')",
+      "[role='option']:has-text('Create Image')",
+      "button:has-text('สร้างภาพ')",
+      "[role='option']:has-text('สร้างภาพ')",
+      "button:has-text('Image')",
+      "[role='tab']:has-text('Image')",
+      "[role='tab']:has-text('รูปภาพ')"
     ],
     "add_ingredient_button": [
       "button[aria-label*='ingredient' i]",
@@ -92,6 +139,19 @@
       "[role='menuitem']:has-text('{label}')",
       "button:has-text('{label}')",
       "li:has-text('{label}')"
+    ],
+    "duration_dropdown": [
+      "button[aria-label*='Duration' i]",
+      "button[aria-label*='ระยะเวลา']",
+      "button:has-text('10s')",
+      "button:has-text('8s')",
+      "button:has-text('5s')"
+    ],
+    "duration_option_template": [
+      "[role='option']:has-text('{seconds}s')",
+      "[role='menuitem']:has-text('{seconds}s')",
+      "button:has-text('{seconds}s')",
+      "[role='option']:has-text('{seconds} วินาที')"
     ],
     "aspect_ratio_dropdown": [
       "button[aria-label*='Aspect ratio' i]",

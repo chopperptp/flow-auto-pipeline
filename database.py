@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
@@ -56,6 +57,12 @@ def load_config() -> dict[str, Any]:
         return json.load(fh)
 
 
+def save_config(cfg: dict[str, Any]) -> None:
+    """Persist runtime configuration back to config.json."""
+    with CONFIG_PATH.open("w", encoding="utf-8") as fh:
+        json.dump(cfg, fh, ensure_ascii=False, indent=2)
+
+
 def get_models_config() -> dict[str, dict[str, Any]]:
     """Return model definitions from config.json."""
     return load_config().get("models", {})
@@ -64,24 +71,104 @@ def get_models_config() -> dict[str, dict[str, Any]]:
 def get_default_model() -> str:
     """Return the configured default model name."""
     cfg = load_config()
-    default = cfg.get("default_model", "Omni 1.1 (10s)")
+    default = cfg.get("default_model", "Omni 1.2 Draft 360p (10s)")
     models = cfg.get("models", {})
     if default in models:
         return default
-    return next(iter(models.keys()), "Omni 1.1 (10s)")
+    return next(iter(models.keys()), "Omni 1.2 Draft 360p (10s)")
+
+
+def get_model_spec(model_name: str) -> dict[str, Any]:
+    """Return full model spec (credit_cost, duration_seconds, resolution, flow_label)."""
+    models = get_models_config()
+    if model_name in models:
+        spec = dict(models[model_name])
+        spec["name"] = model_name
+        spec["credit_cost"] = int(spec.get("credit_cost", 10))
+        spec["duration_seconds"] = int(spec.get("duration_seconds", 10))
+        return spec
+    lowered = model_name.strip().lower()
+    for name, info in models.items():
+        if name.lower() == lowered or str(info.get("flow_label", "")).lower() == lowered:
+            spec = dict(info)
+            spec["name"] = name
+            spec["credit_cost"] = int(spec.get("credit_cost", 10))
+            spec["duration_seconds"] = int(spec.get("duration_seconds", 10))
+            return spec
+    return {
+        "name": model_name,
+        "credit_cost": 10,
+        "duration_seconds": 10,
+        "resolution": "720p",
+        "flow_label": model_name,
+        "description": "",
+    }
 
 
 def get_model_cost(model_name: str) -> int:
     """Return the credit cost for a given model name."""
-    models = get_models_config()
-    if model_name in models:
-        return int(models[model_name]["credit_cost"])
-    # Fallback fuzzy match by flow_label or case-insensitive name
-    lowered = model_name.strip().lower()
-    for name, info in models.items():
-        if name.lower() == lowered or str(info.get("flow_label", "")).lower() == lowered:
-            return int(info["credit_cost"])
-    return 15
+    return int(get_model_spec(model_name)["credit_cost"])
+
+
+def get_model_duration(model_name: str) -> int:
+    """Return the clip duration in seconds for a given model name."""
+    return int(get_model_spec(model_name)["duration_seconds"])
+
+
+def upsert_model_config(
+    name: str,
+    credit_cost: int,
+    duration_seconds: int,
+    flow_label: str = "",
+    resolution: str = "720p",
+    description: str = "",
+    set_as_default: bool = False,
+) -> dict[str, Any]:
+    """Add or update a Google Flow model entry in config.json."""
+    clean_name = name.strip()
+    if not clean_name:
+        raise ValueError("กรุณาระบุชื่อโมเดล")
+    cost = max(1, int(credit_cost))
+    secs = max(1, int(duration_seconds))
+    cfg = load_config()
+    models = cfg.setdefault("models", {})
+    models[clean_name] = {
+        "credit_cost": cost,
+        "duration_seconds": secs,
+        "resolution": resolution.strip() or "720p",
+        "credits_per_second": round(cost / secs, 2),
+        "flow_label": flow_label.strip() or clean_name,
+        "description": description.strip() or f"{secs} วินาที = {cost} เครดิต/ช็อต",
+    }
+    if set_as_default:
+        cfg["default_model"] = clean_name
+    save_config(cfg)
+    return models[clean_name]
+
+
+def delete_model_config(name: str) -> bool:
+    """Remove a custom model from config.json (keeps at least 1 model)."""
+    cfg = load_config()
+    models = cfg.get("models", {})
+    if name not in models or len(models) <= 1:
+        return False
+    del models[name]
+    if cfg.get("default_model") == name:
+        cfg["default_model"] = next(iter(models.keys()))
+    save_config(cfg)
+    return True
+
+
+def update_ai_planner_settings(gemini_api_key: str | None = None, gemini_model: str | None = None) -> dict[str, Any]:
+    """Update Gemini AI planner settings in config.json."""
+    cfg = load_config()
+    ai_cfg = cfg.setdefault("ai_planner", {"gemini_api_key": "", "gemini_model": "gemini-3.5-flash-lite"})
+    if gemini_api_key is not None:
+        ai_cfg["gemini_api_key"] = gemini_api_key.strip()
+    if gemini_model is not None and gemini_model.strip():
+        ai_cfg["gemini_model"] = gemini_model.strip()
+    save_config(cfg)
+    return ai_cfg
 
 
 def get_quota_settings() -> tuple[int, timedelta]:
@@ -134,12 +221,20 @@ def ensure_story_dirs(story_slug: str) -> dict[str, Path]:
 
 
 def ensure_episode_dirs(story_slug: str, episode_code: str) -> dict[str, Path]:
-    """Create and return the local directory paths for an episode."""
+    """Create and return the local directory paths for an episode (outputs + still frames)."""
     ensure_story_dirs(story_slug)
     ep_root = PROJECTS_DIR / story_slug / "episodes" / episode_code
     outputs_dir = ep_root / "outputs"
+    frames_dir = ep_root / "frames"
     outputs_dir.mkdir(parents=True, exist_ok=True)
-    return {"root": ep_root, "outputs": outputs_dir}
+    frames_dir.mkdir(parents=True, exist_ok=True)
+    return {"root": ep_root, "outputs": outputs_dir, "frames": frames_dir}
+
+
+def get_scene_frame_path(story_slug: str, episode_code: str, scene_number: int) -> Path:
+    """Return the canonical still-frame PNG path for a scene (I2V starting image)."""
+    dirs = ensure_episode_dirs(story_slug, episode_code)
+    return dirs["frames"] / f"scene_{scene_number:02d}_frame.png"
 
 
 def get_scene_output_path(story_slug: str, episode_code: str, scene_number: int) -> Path:
@@ -280,6 +375,50 @@ def init_db() -> None:
         if "last_synced_at" not in existing_cols:
             conn.execute("ALTER TABLE profiles ADD COLUMN last_synced_at TEXT")
 
+        story_cols = {row["name"] for row in conn.execute("PRAGMA table_info(stories)").fetchall()}
+        if "default_model" not in story_cols:
+            conn.execute("ALTER TABLE stories ADD COLUMN default_model TEXT NOT NULL DEFAULT 'Veo 3.1 Lite 720p (8s)'")
+        if "genre" not in story_cols:
+            conn.execute("ALTER TABLE stories ADD COLUMN genre TEXT NOT NULL DEFAULT 'ดราม่า'")
+        if "current_stage" not in story_cols:
+            conn.execute("ALTER TABLE stories ADD COLUMN current_stage TEXT NOT NULL DEFAULT 'stage_1_concepts'")
+        if "director_state" not in story_cols:
+            conn.execute("ALTER TABLE stories ADD COLUMN director_state TEXT NOT NULL DEFAULT '{}'")
+
+        char_cols = {row["name"] for row in conn.execute("PRAGMA table_info(characters)").fetchall()}
+        if "char_code" not in char_cols:
+            conn.execute("ALTER TABLE characters ADD COLUMN char_code TEXT NOT NULL DEFAULT ''")
+        if "bible_json" not in char_cols:
+            conn.execute("ALTER TABLE characters ADD COLUMN bible_json TEXT NOT NULL DEFAULT '{}'")
+        if "costume_options_json" not in char_cols:
+            conn.execute("ALTER TABLE characters ADD COLUMN costume_options_json TEXT NOT NULL DEFAULT '[]'")
+        if "approved_costume" not in char_cols:
+            conn.execute("ALTER TABLE characters ADD COLUMN approved_costume TEXT NOT NULL DEFAULT ''")
+        if "reference_prompt" not in char_cols:
+            conn.execute("ALTER TABLE characters ADD COLUMN reference_prompt TEXT NOT NULL DEFAULT ''")
+        if "approval_status" not in char_cols:
+            conn.execute("ALTER TABLE characters ADD COLUMN approval_status TEXT NOT NULL DEFAULT 'planned'")
+
+        ep_cols = {row["name"] for row in conn.execute("PRAGMA table_info(episodes)").fetchall()}
+        if "target_duration_seconds" not in ep_cols:
+            conn.execute("ALTER TABLE episodes ADD COLUMN target_duration_seconds INTEGER NOT NULL DEFAULT 0")
+        if "outline_json" not in ep_cols:
+            conn.execute("ALTER TABLE episodes ADD COLUMN outline_json TEXT NOT NULL DEFAULT '{}'")
+
+        sc_cols = {row["name"] for row in conn.execute("PRAGMA table_info(scenes)").fetchall()}
+        if "duration_seconds" not in sc_cols:
+            conn.execute("ALTER TABLE scenes ADD COLUMN duration_seconds INTEGER NOT NULL DEFAULT 8")
+        if "shot_meta_json" not in sc_cols:
+            conn.execute("ALTER TABLE scenes ADD COLUMN shot_meta_json TEXT NOT NULL DEFAULT '{}'")
+        if "scene_image_prompt" not in sc_cols:
+            conn.execute("ALTER TABLE scenes ADD COLUMN scene_image_prompt TEXT NOT NULL DEFAULT ''")
+        if "i2v_prompt" not in sc_cols:
+            conn.execute("ALTER TABLE scenes ADD COLUMN i2v_prompt TEXT NOT NULL DEFAULT ''")
+        if "scene_image_path" not in sc_cols:
+            conn.execute("ALTER TABLE scenes ADD COLUMN scene_image_path TEXT")
+        if "approval_status" not in sc_cols:
+            conn.execute("ALTER TABLE scenes ADD COLUMN approval_status TEXT NOT NULL DEFAULT 'planned'")
+
         # Ensure singleton worker_state row exists
         conn.execute(
             """
@@ -389,6 +528,7 @@ def create_story(
     synopsis: str = "",
     aspect_ratio: str = "16:9",
     visual_style_prompt: str = "",
+    default_model: str | None = None,
 ) -> dict[str, Any]:
     """Create a new story record and initialize its project directories."""
     title = title.strip()
@@ -397,6 +537,7 @@ def create_story(
     if aspect_ratio not in ("16:9", "9:16"):
         raise ValueError("Aspect ratio must be '16:9' or '9:16'.")
 
+    chosen_model = default_model or get_default_model()
     base_slug = slugify(title)
     now = utc_now_iso()
 
@@ -409,10 +550,10 @@ def create_story(
 
         cursor = conn.execute(
             """
-            INSERT INTO stories (slug, title, synopsis, aspect_ratio, visual_style_prompt, created_at)
-            VALUES (?, ?, ?, ?, ?, ?)
+            INSERT INTO stories (slug, title, synopsis, aspect_ratio, visual_style_prompt, default_model, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
-            (slug, title, synopsis.strip(), aspect_ratio, visual_style_prompt.strip(), now),
+            (slug, title, synopsis.strip(), aspect_ratio, visual_style_prompt.strip(), chosen_model, now),
         )
         story_id = cursor.lastrowid
 
@@ -452,11 +593,120 @@ def update_story(
     return get_story_by_slug(story_slug)
 
 
-def delete_story(story_slug: str) -> bool:
-    """Delete a story from SQLite (files on disk are preserved safely)."""
+def delete_story(story_slug: str, delete_files: bool = True) -> dict[str, Any] | None:
+    """Delete a story (cascading characters, episodes, scenes) and optionally its folder."""
+    story = get_story_by_slug(story_slug)
+    if not story:
+        return None
+
     with get_conn() as conn:
-        cur = conn.execute("DELETE FROM stories WHERE slug = ?", (story_slug,))
-        return cur.rowcount > 0
+        conn.execute("DELETE FROM stories WHERE id = ?", (story["id"],))
+
+    if delete_files:
+        story_dir = (PROJECTS_DIR / story["slug"]).resolve()
+        projects_root = PROJECTS_DIR.resolve()
+        if story_dir != projects_root and projects_root in story_dir.parents and story_dir.exists():
+            shutil.rmtree(story_dir, ignore_errors=True)
+
+    return story
+
+
+def create_story_from_plan(plan: dict[str, Any]) -> dict[str, Any]:
+    """Persist a complete AI-generated drama plan (story, characters, episodes, and exact shots)."""
+    title = str(plan.get("title", "")).strip()
+    if not title:
+        raise ValueError("กรุณาระบุชื่อละคร")
+
+    aspect_ratio = plan.get("aspect_ratio", "16:9")
+    if aspect_ratio not in ("16:9", "9:16"):
+        aspect_ratio = "16:9"
+
+    default_model = str(plan.get("model_name") or get_default_model())
+    story = create_story(
+        title=title,
+        synopsis=str(plan.get("synopsis", "")),
+        aspect_ratio=aspect_ratio,
+        visual_style_prompt=str(plan.get("visual_style_prompt", "")),
+        default_model=default_model,
+    )
+
+    created_characters: list[dict[str, Any]] = []
+    seen_tags: set[str] = set()
+    for ch in plan.get("characters", []):
+        name = str(ch.get("name", "")).strip()
+        raw_tag = str(ch.get("trigger_tag", "")).strip()
+        if not name or not raw_tag:
+            continue
+        try:
+            tag = normalize_tag(raw_tag)
+        except ValueError:
+            continue
+        if tag in seen_tags:
+            continue
+        seen_tags.add(tag)
+        notes = str(ch.get("appearance_notes", "")).strip()
+        img_prompt = str(ch.get("image_prompt", "")).strip()
+        full_notes = notes
+        if img_prompt and img_prompt not in notes:
+            full_notes = f"{notes}\n\n[Prompt สร้างภาพตัวละคร]: {img_prompt}" if notes else f"[Prompt สร้างภาพตัวละคร]: {img_prompt}"
+        created_characters.append(
+            create_character(
+                story_id=story["id"],
+                name=name,
+                trigger_tag=tag,
+                image_path="",
+                appearance_notes=full_notes,
+            )
+        )
+
+    created_episodes: list[dict[str, Any]] = []
+    total_scenes = 0
+    total_credits = 0
+    total_duration = 0
+
+    for idx, ep in enumerate(plan.get("episodes", []), start=1):
+        ep_num = int(ep.get("episode_number") or idx)
+        ep_title = str(ep.get("title") or f"ตอนที่ {ep_num:02d}").strip()
+        ep_model = str(ep.get("model_name") or default_model)
+        target_dur = int(ep.get("target_duration_seconds") or 0)
+
+        ep_rec = create_episode(
+            story_id=story["id"],
+            title=ep_title,
+            episode_number=ep_num,
+            target_duration_seconds=target_dur,
+        )
+        ep_scenes = []
+        for s_idx, shot in enumerate(ep.get("shots", []), start=1):
+            if isinstance(shot, str):
+                prompt = shot.strip()
+                shot_model = ep_model
+            else:
+                prompt = str(shot.get("prompt", "")).strip()
+                shot_model = str(shot.get("model_name") or ep_model)
+            if not prompt:
+                continue
+            sc = create_scene(
+                episode_id=ep_rec["id"],
+                prompt=prompt,
+                model_name=shot_model,
+                scene_number=s_idx,
+            )
+            ep_scenes.append(sc)
+            total_scenes += 1
+            total_credits += int(sc["credit_cost"])
+            total_duration += int(sc.get("duration_seconds") or get_model_duration(shot_model))
+
+        created_episodes.append({"episode": ep_rec, "scene_count": len(ep_scenes)})
+
+    return {
+        "story": story,
+        "characters_created": len(created_characters),
+        "episodes_created": len(created_episodes),
+        "scenes_created": total_scenes,
+        "total_duration_seconds": total_duration,
+        "total_credits": total_credits,
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -476,6 +726,14 @@ def list_characters(story_id: int) -> list[dict[str, Any]]:
         resolved = resolve_project_path(item["image_path"])
         item["file_exists"] = bool(resolved and resolved.is_file())
         item["abs_image_path"] = str(resolved) if resolved else ""
+        try:
+            item["bible"] = json.loads(item.get("bible_json") or "{}")
+        except json.JSONDecodeError:
+            item["bible"] = {}
+        try:
+            item["costume_options"] = json.loads(item.get("costume_options_json") or "[]")
+        except json.JSONDecodeError:
+            item["costume_options"] = []
         result.append(item)
     return result
 
@@ -490,6 +748,14 @@ def get_character(character_id: int) -> dict[str, Any] | None:
     resolved = resolve_project_path(item["image_path"])
     item["file_exists"] = bool(resolved and resolved.is_file())
     item["abs_image_path"] = str(resolved) if resolved else ""
+    try:
+        item["bible"] = json.loads(item.get("bible_json") or "{}")
+    except json.JSONDecodeError:
+        item["bible"] = {}
+    try:
+        item["costume_options"] = json.loads(item.get("costume_options_json") or "[]")
+    except json.JSONDecodeError:
+        item["costume_options"] = []
     return item
 
 
@@ -526,6 +792,163 @@ def create_character(
     return get_character(char_id)  # type: ignore[return-value]
 
 
+def get_director_state(story_slug: str) -> dict[str, Any]:
+    """Parse and return the Director Studio JSON state for a story."""
+    story = get_story_by_slug(story_slug)
+    if not story:
+        return {}
+    try:
+        return json.loads(story.get("director_state") or "{}")
+    except json.JSONDecodeError:
+        return {}
+
+
+def update_story_director(
+    story_slug: str,
+    *,
+    title: str | None = None,
+    synopsis: str | None = None,
+    aspect_ratio: str | None = None,
+    visual_style_prompt: str | None = None,
+    default_model: str | None = None,
+    genre: str | None = None,
+    current_stage: str | None = None,
+    director_state: dict[str, Any] | None = None,
+) -> dict[str, Any] | None:
+    """Update story fields and Director Studio state atomically."""
+    story = get_story_by_slug(story_slug)
+    if not story:
+        return None
+    new_title = title.strip() if title is not None else story["title"]
+    new_synopsis = synopsis.strip() if synopsis is not None else story["synopsis"]
+    new_ratio = aspect_ratio if aspect_ratio in ("16:9", "9:16") else story["aspect_ratio"]
+    new_style = visual_style_prompt.strip() if visual_style_prompt is not None else story["visual_style_prompt"]
+    new_model = default_model if default_model is not None else story.get("default_model", get_default_model())
+    new_genre = genre if genre is not None else story.get("genre", "ดราม่า")
+    new_stage = current_stage if current_stage is not None else story.get("current_stage", "stage_1_concepts")
+    new_state = (
+        json.dumps(director_state, ensure_ascii=False)
+        if director_state is not None
+        else (story.get("director_state") or "{}")
+    )
+
+    with get_conn() as conn:
+        conn.execute(
+            """
+            UPDATE stories
+            SET title = ?, synopsis = ?, aspect_ratio = ?, visual_style_prompt = ?,
+                default_model = ?, genre = ?, current_stage = ?, director_state = ?
+            WHERE id = ?
+            """,
+            (new_title, new_synopsis, new_ratio, new_style, new_model, new_genre, new_stage, new_state, story["id"]),
+        )
+    return get_story_by_slug(story_slug)
+
+
+def update_character_director(
+    character_id: int,
+    *,
+    char_code: str | None = None,
+    name: str | None = None,
+    appearance_notes: str | None = None,
+    bible: dict[str, Any] | None = None,
+    costume_options: list[dict[str, Any]] | None = None,
+    approved_costume: str | None = None,
+    reference_prompt: str | None = None,
+    approval_status: str | None = None,
+    image_path: str | None = None,
+) -> dict[str, Any] | None:
+    """Update Director Studio fields on a character."""
+    char = get_character(character_id)
+    if not char:
+        return None
+    with get_conn() as conn:
+        conn.execute(
+            """
+            UPDATE characters
+            SET char_code = ?, name = ?, appearance_notes = ?, bible_json = ?,
+                costume_options_json = ?, approved_costume = ?, reference_prompt = ?,
+                approval_status = ?, image_path = ?
+            WHERE id = ?
+            """,
+            (
+                char_code if char_code is not None else char.get("char_code", ""),
+                name if name is not None else char["name"],
+                appearance_notes if appearance_notes is not None else char["appearance_notes"],
+                json.dumps(bible, ensure_ascii=False) if bible is not None else (char.get("bible_json") or "{}"),
+                json.dumps(costume_options, ensure_ascii=False) if costume_options is not None else (char.get("costume_options_json") or "[]"),
+                approved_costume if approved_costume is not None else char.get("approved_costume", ""),
+                reference_prompt if reference_prompt is not None else char.get("reference_prompt", ""),
+                approval_status if approval_status is not None else char.get("approval_status", "planned"),
+                image_path if image_path is not None else char["image_path"],
+                character_id,
+            ),
+        )
+    return get_character(character_id)
+
+
+def update_scene_director(
+    scene_id: int,
+    *,
+    prompt: str | None = None,
+    model_name: str | None = None,
+    shot_meta: dict[str, Any] | None = None,
+    scene_image_prompt: str | None = None,
+    i2v_prompt: str | None = None,
+    scene_image_path: str | None = None,
+    approval_status: str | None = None,
+    status: str | None = None,
+) -> dict[str, Any] | None:
+    """Update Director Studio screenplay, still-image prompt, I2V prompt, and approval status."""
+    sc = get_scene(scene_id)
+    if not sc:
+        return None
+    new_prompt = prompt.strip() if prompt is not None else sc["prompt"]
+    new_model = model_name if model_name is not None else sc["model_name"]
+    spec = get_model_spec(new_model)
+    new_tags = extract_character_tags(new_prompt)
+    now = utc_now_iso()
+    with get_conn() as conn:
+        conn.execute(
+            """
+            UPDATE scenes
+            SET prompt = ?, character_tags = ?, model_name = ?, credit_cost = ?, duration_seconds = ?,
+                shot_meta_json = ?, scene_image_prompt = ?, i2v_prompt = ?,
+                scene_image_path = ?, approval_status = ?, status = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (
+                new_prompt,
+                json.dumps(new_tags),
+                new_model,
+                int(spec["credit_cost"]),
+                int(spec["duration_seconds"]),
+                json.dumps(shot_meta, ensure_ascii=False) if shot_meta is not None else (sc.get("shot_meta_json") or "{}"),
+                scene_image_prompt if scene_image_prompt is not None else sc.get("scene_image_prompt", ""),
+                i2v_prompt if i2v_prompt is not None else sc.get("i2v_prompt", ""),
+                scene_image_path if scene_image_path is not None else sc.get("scene_image_path"),
+                approval_status if approval_status is not None else sc.get("approval_status", "planned"),
+                status if status is not None else sc["status"],
+                now,
+                scene_id,
+            ),
+        )
+    refresh_episode_status(sc["episode_id"])
+    return get_scene(scene_id)
+
+
+def update_character_image(character_id: int, image_path: str) -> dict[str, Any] | None:
+    """Attach or replace the reference image file path for an existing character."""
+    with get_conn() as conn:
+        cur = conn.execute(
+            "UPDATE characters SET image_path = ? WHERE id = ?",
+            (image_path, character_id),
+        )
+        if cur.rowcount == 0:
+            return None
+    return get_character(character_id)
+
+
 def delete_character(character_id: int) -> bool:
     """Delete a character from the vault."""
     with get_conn() as conn:
@@ -538,7 +961,7 @@ def delete_character(character_id: int) -> bool:
 # ---------------------------------------------------------------------------
 
 def list_episodes(story_id: int) -> list[dict[str, Any]]:
-    """List all episodes for a story with aggregated scene progress."""
+    """List all episodes for a story with aggregated scene progress, duration, and credits."""
     with get_conn() as conn:
         rows = conn.execute(
             """
@@ -548,7 +971,8 @@ def list_episodes(story_id: int) -> list[dict[str, Any]]:
                 (SELECT COUNT(*) FROM scenes sc WHERE sc.episode_id = e.id AND sc.status = 'completed') AS completed_scenes,
                 (SELECT COUNT(*) FROM scenes sc WHERE sc.episode_id = e.id AND sc.status = 'queued') AS queued_scenes,
                 (SELECT COUNT(*) FROM scenes sc WHERE sc.episode_id = e.id AND sc.status = 'failed') AS failed_scenes,
-                (SELECT COALESCE(SUM(sc.credit_cost), 0) FROM scenes sc WHERE sc.episode_id = e.id) AS total_credits
+                (SELECT COALESCE(SUM(sc.credit_cost), 0) FROM scenes sc WHERE sc.episode_id = e.id) AS total_credits,
+                (SELECT COALESCE(SUM(sc.duration_seconds), 0) FROM scenes sc WHERE sc.episode_id = e.id) AS total_duration_seconds
             FROM episodes e
             WHERE e.story_id = ?
             ORDER BY e.episode_number ASC
@@ -579,6 +1003,7 @@ def create_episode(
     story_id: int,
     title: str = "",
     episode_number: int | None = None,
+    target_duration_seconds: int = 0,
 ) -> dict[str, Any]:
     """Create a new episode (EP_01, EP_02...) and its outputs directory."""
     story = get_story_by_id(story_id)
@@ -594,13 +1019,13 @@ def create_episode(
             ).fetchone()
             episode_number = int(row["next_num"])
         code = f"EP_{episode_number:02d}"
-        ep_title = title.strip() or f"Episode {episode_number:02d}"
+        ep_title = title.strip() or f"ตอนที่ {episode_number:02d}"
         cur = conn.execute(
             """
-            INSERT INTO episodes (story_id, episode_number, code, title, status, created_at)
-            VALUES (?, ?, ?, ?, 'draft', ?)
+            INSERT INTO episodes (story_id, episode_number, code, title, target_duration_seconds, status, created_at)
+            VALUES (?, ?, ?, ?, ?, 'draft', ?)
             """,
-            (story_id, episode_number, code, ep_title, now),
+            (story_id, episode_number, code, ep_title, max(0, int(target_duration_seconds)), now),
         )
         episode_id = cur.lastrowid
 
@@ -661,6 +1086,19 @@ def _hydrate_scene(row: sqlite3.Row, char_map: dict[str, dict[str, Any]] | None 
         scene["output_exists"] = bool(out_path and out_path.is_file())
     else:
         scene["output_exists"] = False
+
+    if scene.get("scene_image_path"):
+        frame_path = resolve_project_path(scene["scene_image_path"])
+        scene["frame_exists"] = bool(frame_path and frame_path.is_file())
+        scene["abs_scene_image_path"] = str(frame_path) if frame_path else ""
+    else:
+        scene["frame_exists"] = False
+        scene["abs_scene_image_path"] = ""
+
+    try:
+        scene["shot_meta"] = json.loads(scene.get("shot_meta_json") or "{}")
+    except json.JSONDecodeError:
+        scene["shot_meta"] = {}
 
     if char_map is not None:
         resolved_chars = []
@@ -725,13 +1163,15 @@ def create_scene(
     extra_tags: list[str] | None = None,
     status: str = "draft",
 ) -> dict[str, Any]:
-    """Add an ordered scene to an episode, auto-detecting @character_tags and credit cost."""
+    """Add an ordered scene to an episode, auto-detecting @character_tags, duration, and credit cost."""
     prompt = prompt.strip()
     if not prompt:
         raise ValueError("Scene prompt cannot be empty.")
 
     chosen_model = model_name or get_default_model()
-    credit_cost = get_model_cost(chosen_model)
+    spec = get_model_spec(chosen_model)
+    credit_cost = int(spec["credit_cost"])
+    duration_seconds = int(spec["duration_seconds"])
     tags = extract_character_tags(prompt)
     if extra_tags:
         for t in extra_tags:
@@ -751,8 +1191,8 @@ def create_scene(
         cur = conn.execute(
             """
             INSERT INTO scenes
-                (episode_id, scene_number, prompt, character_tags, model_name, credit_cost, status, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                (episode_id, scene_number, prompt, character_tags, model_name, credit_cost, duration_seconds, status, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 episode_id,
@@ -761,6 +1201,7 @@ def create_scene(
                 json.dumps(tags),
                 chosen_model,
                 credit_cost,
+                duration_seconds,
                 status,
                 now,
                 now,
@@ -779,14 +1220,16 @@ def update_scene(
     scene_number: int | None = None,
     status: str | None = None,
 ) -> dict[str, Any] | None:
-    """Update a scene's prompt, model, number, or status."""
+    """Update a scene's prompt, model, duration, number, or status."""
     existing = get_scene(scene_id)
     if not existing:
         return None
 
     new_prompt = prompt.strip() if prompt is not None else existing["prompt"]
     new_model = model_name if model_name is not None else existing["model_name"]
-    new_cost = get_model_cost(new_model)
+    spec = get_model_spec(new_model)
+    new_cost = int(spec["credit_cost"])
+    new_duration = int(spec["duration_seconds"])
     new_num = scene_number if scene_number is not None else existing["scene_number"]
     new_status = status if status is not None else existing["status"]
     new_tags = extract_character_tags(new_prompt)
@@ -797,7 +1240,7 @@ def update_scene(
             """
             UPDATE scenes
             SET prompt = ?, character_tags = ?, model_name = ?, credit_cost = ?,
-                scene_number = ?, status = ?, updated_at = ?
+                duration_seconds = ?, scene_number = ?, status = ?, updated_at = ?
             WHERE id = ?
             """,
             (
@@ -805,6 +1248,7 @@ def update_scene(
                 json.dumps(new_tags),
                 new_model,
                 new_cost,
+                new_duration,
                 new_num,
                 new_status,
                 now,

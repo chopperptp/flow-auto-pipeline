@@ -1,0 +1,1001 @@
+{% extends "base.html" %}
+{% block title %}AI ผู้กำกับอัตโนมัติ · {{ story.title }} · Flow Auto-Pipeline{% endblock %}
+
+{% block content %}
+{% set stage = story.current_stage or 'stage_1_concepts' %}
+{% set stages_meta = [
+  ('stage_1_concepts', '1. คอนเซปต์ 5 เรื่อง'),
+  ('stage_2_outline', '2. โครงเรื่อง 5 EP'),
+  ('stage_3_characters', '3. ตัวละคร & ชุด'),
+  ('stage_4_char_images', '4. ภาพตัวละคร'),
+  ('stage_5_screenplay', '5. บทละคร EP'),
+  ('stage_6_production', '6. ผลิตทีละ Shot'),
+  ('stage_7_qc', '7. QC & ปิดตอน')
+] %}
+
+<div class="space-y-6">
+  <!-- Header & Breadcrumb -->
+  <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <div>
+      <nav class="text-xs text-zinc-500 mb-1.5 flex items-center gap-2">
+        <a href="/" class="hover:text-white transition">ภาพรวม</a>
+        <span>/</span>
+        <a href="/stories/{{ story.slug }}" class="hover:text-white transition">{{ story.title }}</a>
+        <span>/</span>
+        <span class="text-zinc-200">AI ผู้กำกับอัตโนมัติ</span>
+      </nav>
+      <div class="flex items-center gap-2.5 flex-wrap">
+        <h1 class="text-xl sm:text-2xl font-semibold text-white">{{ story.title }}</h1>
+        <span class="px-2 py-0.5 rounded-md text-[11px] font-mono bg-white/[0.06] text-zinc-200 border border-white/[0.08]">{{ story.aspect_ratio }}</span>
+        <span class="px-2 py-0.5 rounded-md text-[11px] bg-white/[0.04] text-zinc-400 border border-white/[0.07]">{{ story.genre or 'ดราม่า' }}</span>
+        {% if has_gemini_key %}
+        <span class="px-2 py-0.5 rounded-full text-[10px] bg-emerald-500/10 text-emerald-300 border border-emerald-500/20">Gemini AI ({{ gemini_model }})</span>
+        {% else %}
+        <span class="px-2 py-0.5 rounded-full text-[10px] bg-amber-500/10 text-amber-300 border border-amber-500/20">โหมดต้นแบบออฟไลน์ (ใส่คีย์ Gemini ฟรีที่หน้าหลักได้)</span>
+        {% endif %}
+      </div>
+    </div>
+    <a href="/stories/{{ story.slug }}" class="px-3.5 py-2 rounded-xl text-xs font-medium bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-zinc-200 self-start md:self-auto transition">
+      ดูหน้าคลังเรื่อง/ตอนปกติ
+    </a>
+  </div>
+
+  <!-- 7-Stage Pipeline Stepper -->
+  <div class="glass-card rounded-2xl p-2 overflow-x-auto">
+    <div class="flex items-center gap-1.5 min-w-max">
+      {% for st_key, st_label in stages_meta %}
+      <button onclick="jumpStage('{{ st_key }}')"
+        class="px-3.5 py-2 rounded-xl text-xs font-medium transition whitespace-nowrap {% if stage == st_key %}bg-white text-zinc-950 font-semibold{% else %}text-zinc-400 hover:text-white hover:bg-white/[0.05]{% endif %}">
+        {{ st_label }}
+      </button>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- STAGE 1: 5 ORIGINAL STORY CONCEPTS -->
+  <!-- ===================================================================== -->
+  {% if stage == 'stage_1_concepts' %}
+  {% set concepts_res = state.get('concepts_result', {}) %}
+  {% set concepts = concepts_res.get('concepts', []) %}
+  {% set rec_idx = concepts_res.get('recommended_index', 0) %}
+
+  <section class="space-y-5">
+    <div class="glass-card rounded-2xl p-5 flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+      <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 flex-1">
+        <div class="sm:col-span-4">
+          <label class="block text-[11px] text-zinc-400 mb-1">เลือกแนวละคร</label>
+          <select id="s1-genre" class="w-full px-3 py-2 rounded-xl bg-canvas border border-white/[0.1] text-xs text-white">
+            {% for g in ['ผสมหลากหลายแนว', 'ดราม่าลึกลับ', 'โรแมนติกคอมเมดี้', 'สยองขวัญ/ระทึกขวัญ', 'พีเรียดไทย', 'ไซไฟ/แฟนตาซี', 'ดราม่าครอบครัวเสียดสี', 'แอ็กชัน'] %}
+            <option value="{{ g }}" {% if story.genre == g %}selected{% endif %}>{{ g }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="sm:col-span-8">
+          <label class="block text-[11px] text-zinc-400 mb-1">ไอเดียเพิ่มเติมหรือทิศทางที่อยากได้ (เว้นว่างให้ AI คิดอิสระ)</label>
+          <input id="s1-hint" type="text" placeholder="เช่น อยากได้ดราม่าออฟฟิศหักมุมแรงๆ หรือแนวลึกลับในคอนโด"
+            class="w-full px-3 py-2 rounded-xl bg-canvas border border-white/[0.1] text-xs text-white placeholder-zinc-600" />
+        </div>
+      </div>
+      <button id="btn-s1-regen" onclick="regenStage1()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-white text-zinc-950 hover:bg-zinc-200 transition shrink-0">
+        ✨ คิดคอนเซปต์ใหม่ 5 เรื่อง
+      </button>
+    </div>
+
+    {% if concepts_res.get('ai_warning') %}
+    <div class="p-4 rounded-2xl bg-rose-500/[0.08] border border-rose-500/30 text-xs text-rose-200">
+      <strong>⚠ Gemini ใช้งานไม่ได้ จึงแสดงชุดตัวอย่างเดิม:</strong> {{ concepts_res.ai_warning }}
+    </div>
+    {% elif concepts_res.get('engine') == 'smart_director' %}
+    <div class="p-4 rounded-2xl bg-amber-500/[0.08] border border-amber-500/30 text-xs text-amber-200">
+      ยังไม่พบ Gemini API Key จึงแสดงชุดตัวอย่างออฟไลน์
+    </div>
+    {% endif %}
+
+    {% if concepts_res.get('recommendation_reason') %}
+    <div class="p-4 rounded-2xl bg-emerald-500/[0.07] border border-emerald-500/20 text-xs text-emerald-200">
+      <strong>คำแนะนำจากผู้กำกับ (เรื่องที่ {{ rec_idx + 1 }}):</strong> {{ concepts_res.recommendation_reason }}
+    </div>
+    {% endif %}
+
+    <div class="grid grid-cols-1 gap-4">
+      {% for c in concepts %}
+      <div class="glass-card rounded-2xl p-5 space-y-3 {% if loop.index0 == rec_idx %}!border-emerald-500/35{% endif %}">
+        <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="px-2 py-0.5 rounded-md text-[11px] font-mono bg-white/[0.08] text-white">#{{ loop.index }}</span>
+              <h3 class="text-base font-semibold text-white">{{ c.title }}</h3>
+              <span class="px-2 py-0.5 rounded-full text-[11px] bg-white/[0.05] text-zinc-300">{{ c.genre }}</span>
+              {% if loop.index0 == rec_idx %}
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">★ แนะนำ</span>
+              {% endif %}
+            </div>
+            <p class="text-sm text-zinc-300 mt-2">{{ c.short_premise }}</p>
+          </div>
+          <button onclick="approveStage1({{ loop.index0 }})"
+            class="px-4 py-2 rounded-xl text-xs font-semibold bg-white text-zinc-950 hover:bg-zinc-200 transition shrink-0">
+            ✓ อนุมัติเรื่องนี้ &rarr;
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs pt-2 border-t border-white/[0.06]">
+          <div class="p-2.5 rounded-xl bg-canvas/80 border border-white/[0.05]"><span class="text-zinc-500 block text-[10px]">ตัวละครหลัก</span><span class="text-zinc-200">{{ c.main_characters }}</span></div>
+          <div class="p-2.5 rounded-xl bg-canvas/80 border border-white/[0.05]"><span class="text-zinc-500 block text-[10px]">ความขัดแย้งและเดิมพัน</span><span class="text-zinc-200">{{ c.central_conflict }}</span></div>
+          <div class="p-2.5 rounded-xl bg-canvas/80 border border-white/[0.05]"><span class="text-zinc-500 block text-[10px]">จุดหักมุมหลัก</span><span class="text-amber-200">{{ c.main_twist }}</span></div>
+          <div class="p-2.5 rounded-xl bg-canvas/80 border border-white/[0.05]"><span class="text-zinc-500 block text-[10px]">ประโยคเปิดฉากแรก</span><span class="text-white font-medium">{{ c.first_line }}</span></div>
+          <div class="p-2.5 rounded-xl bg-canvas/80 border border-white/[0.05]"><span class="text-zinc-500 block text-[10px]">ฮุก 3 วินาทีแรก</span><span class="text-emerald-300">{{ c.hook_3s }}</span></div>
+          <div class="p-2.5 rounded-xl bg-canvas/80 border border-white/[0.05]"><span class="text-zinc-500 block text-[10px]">ความเหมาะกับ TikTok &amp; จุดเด่น</span><span class="text-zinc-300">{{ c.tiktok_fit }} · {{ c.distinctive_element }}</span></div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- STAGE 2: 5-EPISODE OUTLINE & BUDGET -->
+  <!-- ===================================================================== -->
+  {% elif stage == 'stage_2_outline' %}
+  {% set outline = state.get('outline', {}) %}
+  {% set ep_list = outline.get('episodes', []) %}
+
+  <section class="space-y-5">
+    <div class="glass-card rounded-2xl p-5 space-y-4">
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 flex-1">
+          <div class="sm:col-span-5">
+            <label class="block text-[11px] text-zinc-400 mb-1">เลือกโมเดล Google Flow</label>
+            <select id="s2-model" class="w-full px-3 py-2 rounded-xl bg-canvas border border-white/[0.1] text-xs text-white">
+              {% for m_name, m_info in models.items() %}
+              <option value="{{ m_name }}" {% if m_name == default_model %}selected{% endif %}>
+                {{ m_name }} ({{ m_info.duration_seconds }} วิ · {{ m_info.credit_cost }} cr)
+              </option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-[11px] text-zinc-400 mb-1">จำนวน EP</label>
+            <input id="s2-ep-count" type="number" min="1" max="10" value="{{ ep_list|length if ep_list else 5 }}"
+              class="w-full px-3 py-2 rounded-xl bg-canvas border border-white/[0.1] text-xs font-mono text-white" />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-[11px] text-zinc-400 mb-1">ความยาว/EP (วิ)</label>
+            <input id="s2-ep-dur" type="number" min="16" max="300" value="176"
+              class="w-full px-3 py-2 rounded-xl bg-canvas border border-white/[0.1] text-xs font-mono text-white" />
+          </div>
+          <div class="sm:col-span-3">
+            <label class="block text-[11px] text-zinc-400 mb-1">โน้ตขอแก้ไขเฉพาะจุด (ถ้ามี)</label>
+            <input id="s2-rev" type="text" placeholder="เช่น เพิ่มความระทึก EP3"
+              class="w-full px-3 py-2 rounded-xl bg-canvas border border-white/[0.1] text-xs text-white placeholder-zinc-600" />
+          </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button id="btn-s2-gen" onclick="generateStage2Outline()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-white text-zinc-950 hover:bg-zinc-200 transition">
+            ✨ สร้างโครงเรื่อง 5 EP
+          </button>
+          {% if ep_list %}
+          <button onclick="approveStage2()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-400 text-zinc-950 hover:bg-emerald-300 transition">
+            ✓ อนุมัติโครงเรื่อง &rarr;
+          </button>
+          {% endif %}
+        </div>
+      </div>
+
+      {% if outline.get('budget') %}
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 border-t border-white/[0.06] text-xs">
+        <div class="p-3 rounded-xl bg-canvas border border-white/[0.06]"><div class="text-[10px] text-zinc-500">จำนวนตอน</div><div class="font-mono font-semibold text-white text-base">{{ outline.budget.episode_count }} EP</div></div>
+        <div class="p-3 rounded-xl bg-canvas border border-white/[0.06]"><div class="text-[10px] text-zinc-500">จำนวน Shot รวม</div><div class="font-mono font-semibold text-white text-base">{{ outline.budget.total_shots }} shot</div></div>
+        <div class="p-3 rounded-xl bg-canvas border border-white/[0.06]"><div class="text-[10px] text-zinc-500">ความยาวรวม</div><div class="font-mono font-semibold text-white text-base">{{ outline.budget.total_duration_label }}</div></div>
+        <div class="p-3 rounded-xl bg-canvas border border-white/[0.06]"><div class="text-[10px] text-zinc-500">เครดิตจริงทั้งเรื่อง</div><div class="font-mono font-semibold text-amber-300 text-base">{{ outline.budget.total_credits }} cr (~{{ outline.budget.estimated_days }} วัน)</div></div>
+      </div>
+      {% endif %}
+    </div>
+
+    {% if ep_list %}
+    <div class="space-y-3">
+      {% for ep in ep_list %}
+      <div class="glass-card rounded-2xl p-5 space-y-2.5">
+        <div class="flex items-center justify-between flex-wrap gap-2">
+          <div class="flex items-center gap-2">
+            <span class="px-2.5 py-0.5 rounded-md text-xs font-mono font-semibold bg-white/[0.08] text-white">EP_{{ "%02d"|format(ep.episode_number) }}</span>
+            <h3 class="text-sm font-semibold text-white">{{ ep.title }}</h3>
+          </div>
+          <span class="text-xs font-mono text-zinc-300">{{ ep.shot_count }} shot · {{ ep.actual_duration_seconds }} วิ · <strong class="text-amber-300">{{ ep.total_credits }} cr</strong></span>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs text-zinc-300">
+          <div><span class="text-zinc-500">เปิดฉาก/ฮุก:</span> {{ ep.opening_hook }}</div>
+          <div><span class="text-zinc-500">เหตุการณ์หลัก:</span> {{ ep.main_events }}</div>
+          <div><span class="text-zinc-500">ความขัดแย้ง:</span> {{ ep.character_conflicts }}</div>
+          <div><span class="text-zinc-500">ความลับ/จุดพลิก:</span> {{ ep.revelations }} · {{ ep.turning_point }}</div>
+          <div><span class="text-zinc-500">จุดพีคอารมณ์:</span> {{ ep.emotional_peak }}</div>
+          <div><span class="text-amber-300/90">ปิดตอน / Cliffhanger:</span> {{ ep.cliffhanger or ep.ending_event }}</div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="rounded-2xl border border-dashed border-white/[0.1] p-12 text-center text-xs text-zinc-400">
+      กดปุ่ม <strong>✨ สร้างโครงเรื่อง 5 EP</strong> ด้านบนเพื่อให้ AI Director วางโครงเรื่องครบ 5 ตอนพร้อมคำนวณ Shot และเครดิตตามจริง
+    </div>
+    {% endif %}
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- STAGE 3: CHARACTER BIBLE, VOICE BIBLE & COSTUME OPTIONS -->
+  <!-- ===================================================================== -->
+  {% elif stage == 'stage_3_characters' %}
+  <section class="space-y-5">
+    <div class="glass-card rounded-2xl p-5 flex flex-col md:flex-row md:items-end justify-between gap-4">
+      <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 flex-1">
+        <div class="sm:col-span-3">
+          <label class="block text-[11px] text-zinc-400 mb-1">จำนวนตัวละครหลัก</label>
+          <input id="s3-count" type="number" min="2" max="6" value="{{ characters|length if characters else 3 }}"
+            class="w-full px-3 py-2 rounded-xl bg-canvas border border-white/[0.1] text-xs font-mono text-white" />
+        </div>
+        <div class="sm:col-span-9">
+          <label class="block text-[11px] text-zinc-400 mb-1">คำสั่งปรับแก้ตัวละคร/ชุด (ตัวละครที่อนุมัติภาพแล้วจะไม่ถูกลบ)</label>
+          <input id="s3-rev" type="text" placeholder="เช่น อยากให้พระเอกอายุ 35 ปี ใส่แว่นตาและดูน่าเกรงขามขึ้น"
+            class="w-full px-3 py-2 rounded-xl bg-canvas border border-white/[0.1] text-xs text-white placeholder-zinc-600" />
+        </div>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="btn-s3-gen" onclick="generateStage3Chars()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-white text-zinc-950 hover:bg-zinc-200 transition">
+          ✨ ออกแบบตัวละคร + ชุด + เสียง
+        </button>
+        {% if characters %}
+        <button onclick="approveStage3()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-400 text-zinc-950 hover:bg-emerald-300 transition">
+          ✓ อนุมัติไปสร้างภาพ &rarr;
+        </button>
+        {% endif %}
+      </div>
+    </div>
+
+    {% if characters %}
+    <div class="space-y-4">
+      {% for ch in characters %}
+      <div class="glass-card rounded-2xl p-5 space-y-4">
+        <div class="flex items-center justify-between flex-wrap gap-2">
+          <div class="flex items-center gap-2.5">
+            <span class="px-2.5 py-0.5 rounded-md text-xs font-mono font-semibold bg-white/[0.08] text-emerald-300">{{ ch.char_code or ch.trigger_tag }}</span>
+            <h3 class="text-base font-semibold text-white">{{ ch.name }}</h3>
+            <span class="text-xs font-mono text-zinc-500">{{ ch.trigger_tag }}</span>
+          </div>
+          <span class="text-xs text-zinc-400">{{ ch.bible.get('role', '') }} · อายุ {{ ch.bible.get('age', '-') }} · {{ ch.bible.get('occupation', '') }}</span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+          <div class="p-3 rounded-xl bg-canvas border border-white/[0.06] space-y-1">
+            <div class="text-[10px] text-zinc-500 uppercase">รูปลักษณ์ (Character Bible)</div>
+            <p class="text-zinc-300">{{ ch.appearance_notes }}</p>
+            <p class="text-zinc-400">{{ ch.bible.get('face_features', '') }} · {{ ch.bible.get('hair', '') }}</p>
+          </div>
+          <div class="p-3 rounded-xl bg-canvas border border-white/[0.06] space-y-1">
+            <div class="text-[10px] text-zinc-500 uppercase">บุคลิก &amp; ปมในใจ</div>
+            <p class="text-zinc-300">{{ ch.bible.get('personality', '') }}</p>
+            <p class="text-zinc-400">เป้าหมาย: {{ ch.bible.get('motivation', '') }} · ความลับ: {{ ch.bible.get('secrets', '') }}</p>
+          </div>
+          <div class="p-3 rounded-xl bg-canvas border border-white/[0.06] space-y-1">
+            <div class="text-[10px] text-zinc-500 uppercase">Voice Bible (เอกลักษณ์เสียง)</div>
+            <p class="text-zinc-300">{{ ch.bible.get('voice_bible', '') }}</p>
+          </div>
+        </div>
+
+        <!-- Costume Options Selector -->
+        {% if ch.costume_options %}
+        <div class="space-y-2">
+          <div class="text-xs font-medium text-zinc-300">เลือกชุดหลักของตัวละคร (คลิกเพื่อล็อกชุดและอัปเดต Prompt ภาพอัตโนมัติ):</div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            {% for opt in ch.costume_options %}
+            {% set is_selected = (ch.approved_costume == opt.summary) %}
+            <button type="button" onclick='selectCostume({{ ch.id }}, {{ opt.summary | tojson }}, {{ (opt.english_prompt or "") | tojson }})'
+              class="text-left p-3 rounded-xl border transition text-xs {% if is_selected %}bg-emerald-500/10 border-emerald-500/40 text-white{% else %}bg-canvas border-white/[0.07] text-zinc-400 hover:border-white/25{% endif %}">
+              <div class="font-semibold {% if is_selected %}text-emerald-300{% else %}text-zinc-200{% endif %}">
+                {% if is_selected %}✓ {% endif %}{{ opt.option_name }}
+              </div>
+              <div class="mt-1 leading-relaxed">{{ opt.summary }}</div>
+            </button>
+            {% endfor %}
+          </div>
+        </div>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="rounded-2xl border border-dashed border-white/[0.1] p-12 text-center text-xs text-zinc-400">
+      กดปุ่ม <strong>✨ ออกแบบตัวละคร + ชุด + เสียง</strong> ด้านบนเพื่อให้ AI Director สร้าง Character Bible, Voice Bible และตัวเลือกชุดครบทุกตัวละคร
+    </div>
+    {% endif %}
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- STAGE 4: CHARACTER REFERENCE IMAGES (AUTO GOOGLE FLOW) -->
+  <!-- ===================================================================== -->
+  {% elif stage == 'stage_4_char_images' %}
+  <section class="space-y-5">
+    <div class="glass-card rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div>
+        <h2 class="text-sm font-semibold text-white">สร้างและอนุมัติภาพอ้างอิงตัวละครทีละตัว (Lock Identity)</h2>
+        <p class="text-xs text-zinc-400 mt-0.5">กดปุ่ม <strong>⚡ สร้างภาพอัตโนมัติ (Google Flow)</strong> หรืออัปโหลดภาพเอง แล้วกด <strong>✓ อนุมัติล็อกหน้า</strong> ให้ครบทุกตัวก่อนเริ่มเขียนบท</p>
+      </div>
+      <button onclick="approveStage4()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-400 text-zinc-950 hover:bg-emerald-300 transition shrink-0">
+        ✓ อนุมัติครบทุกตัว &rarr; ไปเขียนบท EP
+      </button>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      {% for ch in characters %}
+      <div class="glass-card rounded-2xl p-5 space-y-4 {% if ch.approval_status == 'approved' %}!border-emerald-500/35{% endif %}">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded-md text-xs font-mono font-semibold bg-white/[0.08] text-white">{{ ch.char_code or ch.trigger_tag }}</span>
+            <span class="text-sm font-semibold text-white">{{ ch.name }}</span>
+          </div>
+          <span class="px-2.5 py-0.5 rounded-full text-[11px] font-medium {% if ch.approval_status == 'approved' %}bg-emerald-500/15 text-emerald-300{% elif ch.file_exists %}bg-amber-500/15 text-amber-300{% else %}bg-white/[0.06] text-zinc-400{% endif %}">
+            {% if ch.approval_status == 'approved' %}✓ ล็อกหน้าแล้ว{% elif ch.file_exists %}รอตรวจอนุมัติ{% else %}ยังไม่มีภาพ{% endif %}
+          </span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-4">
+          <div class="sm:col-span-5 aspect-[9/16] rounded-xl bg-canvas border border-white/[0.08] overflow-hidden flex items-center justify-center">
+            {% if ch.file_exists %}
+            <img src="/media/{{ ch.image_path }}?t={{ loop.index }}" alt="{{ ch.name }}" class="w-full h-full object-cover" />
+            {% else %}
+            <div class="text-center p-4 text-xs text-zinc-500">ยังไม่ได้สร้างภาพอ้างอิง</div>
+            {% endif %}
+          </div>
+          <div class="sm:col-span-7 flex flex-col justify-between gap-3">
+            <div>
+              <label class="block text-[11px] text-zinc-400 mb-1">Reference Image Prompt (English)</label>
+              <textarea id="ref-prompt-{{ ch.id }}" rows="6"
+                class="w-full p-2.5 rounded-xl bg-canvas border border-white/[0.08] text-[11px] text-zinc-300 font-mono leading-relaxed">{{ ch.reference_prompt }}</textarea>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button id="btn-gen-char-{{ ch.id }}" onclick="genCharImageFlow({{ ch.id }})"
+                class="flex-1 px-3 py-2 rounded-xl text-xs font-semibold bg-white text-zinc-950 hover:bg-zinc-200 transition">
+                ⚡ สร้างภาพ (Auto Flow)
+              </button>
+              <label class="px-3 py-2 rounded-xl text-xs font-medium bg-white/[0.06] hover:bg-white/[0.12] text-zinc-200 border border-white/[0.1] cursor-pointer transition">
+                อัปโหลดเอง
+                <input type="file" accept=".png,.jpg,.jpeg,.webp" class="hidden" onchange="uploadCharImageStudio({{ ch.id }}, this)" />
+              </label>
+              {% if ch.file_exists and ch.approval_status != 'approved' %}
+              <button onclick="approveCharImage({{ ch.id }})"
+                class="w-full py-2 rounded-xl text-xs font-semibold bg-emerald-400 text-zinc-950 hover:bg-emerald-300 transition">
+                ✓ อนุมัติล็อกหน้าตัวละครนี้
+              </button>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- STAGE 5: COMPLETE THAI SCREENPLAY + >=70% DIALOGUE REPORT -->
+  <!-- ===================================================================== -->
+  {% elif stage == 'stage_5_screenplay' %}
+  <section class="space-y-5">
+    <div class="glass-card rounded-2xl p-5 space-y-4">
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+        <div class="md:col-span-2">
+          <label class="block text-[11px] text-zinc-400 mb-1">ตอนที่ (EP)</label>
+          <input id="s5-ep-num" type="number" min="1" max="10" value="{{ active_ep_num }}"
+            class="w-full px-3 py-2 rounded-xl bg-canvas border border-white/[0.1] text-xs font-mono text-white" />
+        </div>
+        <div class="md:col-span-3">
+          <label class="block text-[11px] text-zinc-400 mb-1">โมเดล Google Flow</label>
+          <select id="s5-model" class="w-full px-3 py-2 rounded-xl bg-canvas border border-white/[0.1] text-xs text-white">
+            {% for m_name, m_info in models.items() %}
+            <option value="{{ m_name }}" {% if m_name == default_model %}selected{% endif %}>
+              {{ m_name }} ({{ m_info.duration_seconds }}วิ·{{ m_info.credit_cost }}cr)
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="md:col-span-2">
+          <label class="block text-[11px] text-zinc-400 mb-1">ความยาว (วิ)</label>
+          <input id="s5-dur" type="number" min="16" max="300" value="{{ active_episode.target_duration_seconds if active_episode and active_episode.target_duration_seconds else 176 }}"
+            class="w-full px-3 py-2 rounded-xl bg-canvas border border-white/[0.1] text-xs font-mono text-white" />
+        </div>
+        <div class="md:col-span-5 flex items-center gap-2">
+          <input id="s5-rev" type="text" placeholder="โน้ตขอแก้ไขบท (ถ้ามี)..."
+            class="flex-1 px-3 py-2 rounded-xl bg-canvas border border-white/[0.1] text-xs text-white placeholder-zinc-600" />
+          <button id="btn-s5-gen" onclick="generateScreenplay()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-white text-zinc-950 hover:bg-zinc-200 transition shrink-0">
+            ✨ เขียนบท EP
+          </button>
+          {% if active_scenes %}
+          <button onclick="approveStage5()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-400 text-zinc-950 hover:bg-emerald-300 transition shrink-0">
+            ✓ อนุมัติบท &rarr;
+          </button>
+          {% endif %}
+        </div>
+      </div>
+
+      {% if dialogue_report %}
+      <div class="p-3.5 rounded-xl border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 {% if dialogue_report.meets_target %}bg-emerald-500/[0.08] border-emerald-500/25 text-emerald-200{% else %}bg-amber-500/10 border-amber-500/25 text-amber-200{% endif %}">
+        <div>
+          <strong>รายงานสัดส่วนบทสนทนา (Master Prompt เกณฑ์ ≥70%):</strong>
+          ช็อตที่มีผู้พูด 2 คนขึ้นไป <strong>{{ dialogue_report.qualifying_shots }}/{{ dialogue_report.total_shots }} ช็อต ({{ dialogue_report.percentage }}%)</strong>
+          &middot; เป้าหมายขั้นต่ำ {{ dialogue_report.target_min_shots }} ช็อต
+        </div>
+        <span class="font-mono text-white">เครดิตรวมตอนนี้: {{ active_scenes | sum(attribute='credit_cost') }} cr</span>
+      </div>
+      {% endif %}
+    </div>
+
+    {% if active_scenes %}
+    <div class="space-y-2.5">
+      {% for sc in active_scenes %}
+      {% set m = sc.shot_meta %}
+      <div class="glass-card rounded-2xl p-4 space-y-2 text-xs">
+        <div class="flex items-center justify-between flex-wrap gap-2">
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded-md font-mono font-semibold bg-white/[0.08] text-white">Shot {{ "%02d"|format(sc.scene_number) }}</span>
+            <span class="text-zinc-300 font-medium">{{ m.get('location', '') }} · {{ m.get('time_of_day', '') }}</span>
+            <span class="font-mono text-zinc-500">{{ (m.get('visible_chars') or sc.character_tags) | join(', ') }}</span>
+          </div>
+          <span class="font-mono text-zinc-400">{{ sc.duration_seconds }} วิ · {{ sc.credit_cost }} cr</span>
+        </div>
+        <p class="text-zinc-200">{{ m.get('main_action') or sc.prompt }}</p>
+        {% if m.get('dialogue_lines') %}
+        <div class="space-y-1 pl-3 border-l-2 border-white/15">
+          {% for dl in m.dialogue_lines %}
+          {% if dl.text %}
+          <div><span class="font-mono text-emerald-300">{{ dl.speaker }}</span> <span class="text-zinc-500">({{ dl.time }}, {{ dl.emotion }})</span>: <span class="text-white">“{{ dl.text }}”</span></div>
+          {% endif %}
+          {% endfor %}
+        </div>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="rounded-2xl border border-dashed border-white/[0.1] p-12 text-center text-xs text-zinc-400">
+      กดปุ่ม <strong>✨ เขียนบท EP</strong> ด้านบนเพื่อให้ AI Director เขียนบทละครภาษาไทยครบทุกช็อตพร้อมคำนวณสัดส่วนบทสนทนา ≥70%
+    </div>
+    {% endif %}
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- STAGE 6: SHOT-BY-SHOT AUTO IMAGE -> I2V PRODUCTION -->
+  <!-- ===================================================================== -->
+  {% elif stage == 'stage_6_production' %}
+  <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+    <!-- Left Rail: Shot Selector -->
+    <div class="lg:col-span-3 space-y-3">
+      <div class="glass-card rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold text-white">{{ active_episode.code if active_episode else 'EP_01' }} ({{ active_scenes|length }} ช็อต)</span>
+          <span class="text-[11px] font-mono text-emerald-400">{{ active_scenes | selectattr('approval_status', 'equalto', 'approved') | list | length }}/{{ active_scenes|length }} ผ่าน</span>
+        </div>
+        <div class="space-y-1 max-h-[60vh] overflow-y-auto pr-1">
+          {% for sc in active_scenes %}
+          <button type="button" onclick="selectShot({{ loop.index0 }})" id="shot-nav-{{ loop.index0 }}"
+            class="shot-nav-btn w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs transition bg-white/[0.03] hover:bg-white/[0.08] text-zinc-300">
+            <span class="font-mono">Shot {{ "%02d"|format(sc.scene_number) }}</span>
+            <span class="text-[10px] {% if sc.approval_status == 'approved' %}text-emerald-400{% elif sc.status == 'completed' %}text-sky-300{% elif sc.frame_exists %}text-amber-300{% elif sc.scene_image_prompt %}text-zinc-300{% else %}text-zinc-600{% endif %}">
+              {% if sc.approval_status == 'approved' %}✓ อนุมัติ{% elif sc.status == 'completed' %}มีวิดีโอ{% elif sc.frame_exists %}มีภาพฉาก{% elif sc.scene_image_prompt %}พร้อมเจน{% else %}รอพรอมต์{% endif %}
+            </span>
+          </button>
+          {% endfor %}
+        </div>
+        <button onclick="jumpStage('stage_7_qc')" class="w-full py-2 rounded-xl text-xs font-medium bg-white/[0.06] hover:bg-white/[0.12] text-zinc-200 transition">
+          ไปหน้าตรวจสอบ QC ตอนนี้ &rarr;
+        </button>
+      </div>
+    </div>
+
+    <!-- Main Workspace: Active Shot I2V Console -->
+    <div class="lg:col-span-9">
+      {% if active_scenes %}
+      {% for sc in active_scenes %}
+      {% set m = sc.shot_meta %}
+      <div id="shot-panel-{{ loop.index0 }}" class="shot-panel hidden glass-card rounded-2xl p-6 space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/[0.07] pb-4">
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="px-2.5 py-0.5 rounded-md text-xs font-mono font-semibold bg-white text-zinc-950">Shot {{ "%02d"|format(sc.scene_number) }}</span>
+              <span class="text-sm font-semibold text-white">{{ m.get('location', '') }}</span>
+              <span class="text-xs font-mono text-zinc-400">{{ sc.duration_seconds }} วิ · {{ sc.credit_cost }} cr</span>
+            </div>
+            <p class="text-xs text-zinc-300 mt-1.5">{{ m.get('main_action') or sc.prompt }}</p>
+          </div>
+          <select onchange="updateShotModel({{ sc.id }}, this.value)"
+            class="px-3 py-1.5 rounded-xl bg-canvas border border-white/[0.1] text-xs text-zinc-200">
+            {% for m_name, m_info in models.items() %}
+            <option value="{{ m_name }}" {% if m_name == sc.model_name %}selected{% endif %}>
+              {{ m_name }} ({{ m_info.duration_seconds }}วิ·{{ m_info.credit_cost }}cr)
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <!-- Dialogue Preview -->
+        {% if m.get('dialogue_lines') %}
+        <div class="p-3.5 rounded-xl bg-canvas border border-white/[0.07] space-y-1.5 text-xs">
+          <div class="text-[10px] uppercase text-zinc-500">บทพูดภาษาไทยที่อนุมัติ (ห้ามเปลี่ยนแปลง)</div>
+          {% for dl in m.dialogue_lines %}
+          {% if dl.text %}
+          <div><span class="font-mono text-emerald-300">{{ dl.speaker }}</span> <span class="text-zinc-500">({{ dl.time }})</span>: <span class="text-white">“{{ dl.text }}”</span></div>
+          {% endif %}
+          {% endfor %}
+        </div>
+        {% endif %}
+
+        <!-- Approved Character References (Stated Once) -->
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <span class="text-zinc-500">ภาพตัวละครที่จะแนบอัตโนมัติ:</span>
+          {% for ch in sc.resolved_characters %}
+          <span class="inline-flex items-center gap-1.5 pl-1 pr-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/25">
+            <img src="/media/{{ ch.image_path }}" class="w-4 h-4 rounded-full object-cover" />
+            <span class="font-mono text-emerald-300">{{ ch.char_code or ch.trigger_tag }}</span>
+          </span>
+          {% endfor %}
+          {% if not sc.resolved_characters %}
+          <span class="text-amber-300 text-[11px]">ยังไม่มีภาพอ้างอิงตัวละครที่จับคู่ได้</span>
+          {% endif %}
+        </div>
+
+        <!-- Step A: Prepare Dual Prompts -->
+        <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+          <input id="shot-rev-{{ sc.id }}" type="text" placeholder="ถ้าต้องการแก้พรอมต์ พิมพ์จุดที่อยากแก้ เช่น เปลี่ยนมุมกล้องใกล้ขึ้น..."
+            class="flex-1 px-3 py-2 rounded-xl bg-canvas border border-white/[0.1] text-xs text-white placeholder-zinc-600" />
+          <button id="btn-prep-{{ sc.id }}" onclick="prepareShotPrompts({{ sc.id }})"
+            class="px-4 py-2 rounded-xl text-xs font-semibold bg-white/[0.08] hover:bg-white/[0.15] text-white border border-white/[0.12] transition shrink-0">
+            ✨ สร้าง/ปรับพรอมต์คู่ (Image + I2V)
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          <div class="space-y-1.5">
+            <div class="flex justify-between text-[11px]">
+              <span class="font-semibold text-zinc-300">1. SCENE IMAGE PROMPT (12 หัวข้อ)</span>
+              <button onclick="copyBox('img-prompt-{{ sc.id }}')" class="text-zinc-400 hover:text-white">คัดลอก</button>
+            </div>
+            <textarea id="img-prompt-{{ sc.id }}" rows="8" onblur="saveShotPrompts({{ sc.id }})"
+              class="w-full p-3 rounded-xl bg-canvas border border-white/[0.08] text-[11px] font-mono text-zinc-300 leading-relaxed">{{ sc.scene_image_prompt }}</textarea>
+          </div>
+          <div class="space-y-1.5">
+            <div class="flex justify-between text-[11px]">
+              <span class="font-semibold text-zinc-300">2. GEMINI IMAGE-TO-VIDEO PROMPT (14 หัวข้อ)</span>
+              <button onclick="copyBox('i2v-prompt-{{ sc.id }}')" class="text-zinc-400 hover:text-white">คัดลอก</button>
+            </div>
+            <textarea id="i2v-prompt-{{ sc.id }}" rows="8" onblur="saveShotPrompts({{ sc.id }})"
+              class="w-full p-3 rounded-xl bg-canvas border border-white/[0.08] text-[11px] font-mono text-zinc-300 leading-relaxed">{{ sc.i2v_prompt }}</textarea>
+          </div>
+        </div>
+
+        <!-- Step B & C: Auto Google Flow Execution + Media Previews -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-white/[0.07]">
+          <!-- Still Frame Box -->
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-semibold text-white">ขั้นที่ 1: ภาพนิ่งตั้งต้นฉาก (Still Frame)</span>
+              <div class="flex gap-1.5">
+                <button id="btn-gen-frame-{{ sc.id }}" onclick="genShotImage({{ sc.id }})"
+                  class="px-3 py-1.5 rounded-lg text-[11px] font-semibold bg-white text-zinc-950 hover:bg-zinc-200 transition">
+                  ⚡ เจนภาพฉาก (Flow)
+                </button>
+                <label class="px-2.5 py-1.5 rounded-lg text-[11px] bg-white/[0.06] hover:bg-white/[0.12] text-zinc-300 cursor-pointer">
+                  อัปโหลด
+                  <input type="file" accept=".png,.jpg,.jpeg,.webp" class="hidden" onchange="uploadShotFrame({{ sc.id }}, this)" />
+                </label>
+              </div>
+            </div>
+            <div class="aspect-[9/16] max-h-80 mx-auto rounded-xl bg-canvas border border-white/[0.08] overflow-hidden flex items-center justify-center">
+              {% if sc.frame_exists %}
+              <img src="/media/{{ sc.scene_image_path }}" class="w-full h-full object-contain" />
+              {% else %}
+              <span class="text-xs text-zinc-600 p-4 text-center">ยังไม่มีภาพนิ่งตั้งต้นฉาก</span>
+              {% endif %}
+            </div>
+          </div>
+
+          <!-- I2V Video Box -->
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-semibold text-white">ขั้นที่ 2: วิดีโอ Image-to-Video ({{ sc.duration_seconds }} วิ)</span>
+              <button id="btn-gen-vid-{{ sc.id }}" onclick="genShotVideo({{ sc.id }})"
+                class="px-3 py-1.5 rounded-lg text-[11px] font-semibold bg-white text-zinc-950 hover:bg-zinc-200 transition">
+                ⚡ เจนวิดีโอ I2V (Flow)
+              </button>
+            </div>
+            <div class="aspect-[9/16] max-h-80 mx-auto rounded-xl bg-canvas border border-white/[0.08] overflow-hidden flex items-center justify-center">
+              {% if sc.output_exists %}
+              <video controls class="w-full h-full object-contain bg-black">
+                <source src="/media/{{ sc.output_path }}" type="video/mp4" />
+              </video>
+              {% else %}
+              <span class="text-xs text-zinc-600 p-4 text-center">ยังไม่ได้สร้างวิดีโอของช็อตนี้</span>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+
+        <!-- One-Click Full Auto + Executive Approval Gate -->
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-white/[0.07]">
+          <button id="btn-auto-both-{{ sc.id }}" onclick="runFullShotAuto({{ sc.id }})"
+            class="px-4 py-2.5 rounded-xl text-xs font-semibold bg-white/[0.08] hover:bg-white/[0.15] text-white border border-white/[0.14] transition">
+            ⚡ ออโต้ครบจบช็อตนี้ (สร้างพรอมต์ &rarr; เจนภาพ &rarr; เจนวิดีโอ)
+          </button>
+          <button onclick="approveShotAndNext({{ sc.id }}, {{ loop.index0 }}, {{ active_scenes|length }})"
+            class="px-5 py-2.5 rounded-xl text-xs font-semibold bg-emerald-400 text-zinc-950 hover:bg-emerald-300 transition">
+            ✓ อนุมัติ Shot {{ "%02d"|format(sc.scene_number) }} &amp; ไปช็อตถัดไป &rarr;
+          </button>
+        </div>
+      </div>
+      {% endfor %}
+      {% else %}
+      <div class="glass-card rounded-2xl p-12 text-center text-xs text-zinc-400">
+        ยังไม่มีบทละครของตอนนี้ กรุณากลับไปขั้นที่ <strong>5. บทละคร EP</strong> เพื่อสร้างบทก่อนครับ
+      </div>
+      {% endif %}
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- STAGE 7: 6-CATEGORY EPISODE QUALITY CONTROL -->
+  <!-- ===================================================================== -->
+  {% elif stage == 'stage_7_qc' %}
+  <section class="space-y-5">
+    <div class="glass-card rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div>
+        <h2 class="text-base font-semibold text-white">รายงานตรวจสอบคุณภาพ 6 หมวด (Episode QC)</h2>
+        <p class="text-xs text-zinc-400 mt-1">ตรวจ Story, Dialogue (≥70%), Visual, Audio/Lip-sync, Continuity และ Technical ตาม Master Prompt Section 22</p>
+      </div>
+      {% if active_episode %}
+      <button onclick="startNextEpisode({{ active_ep_num + 1 }})"
+        class="px-4 py-2.5 rounded-xl text-xs font-semibold bg-white text-zinc-950 hover:bg-zinc-200 transition shrink-0">
+        อนุมัติปิดตอน &rarr; เริ่ม EP_{{ "%02d"|format(active_ep_num + 1) }}
+      </button>
+      {% endif %}
+    </div>
+
+    <div id="qc-report-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+      <div class="text-xs text-zinc-400">กำลังโหลดรายงาน QC...</div>
+    </div>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const SLUG = "{{ story.slug }}";
+  const CURRENT_STAGE = "{{ stage }}";
+  const ACTIVE_EP_ID = {{ active_episode.id if active_episode else 'null' }};
+
+  function copyBox(id) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    navigator.clipboard.writeText(el.value);
+    showToast('คัดลอกพรอมต์แล้ว', 'info');
+  }
+
+  async function jumpStage(stage, epNum = null) {
+    await fetch(`/api/studio/${SLUG}/stage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ stage, active_episode_number: epNum }),
+    });
+    window.location.reload();
+  }
+
+  // Stage 1
+  async function regenStage1() {
+    const btn = document.getElementById('btn-s1-regen');
+    btn.disabled = true; btn.textContent = 'กำลังคิด 5 เรื่องใหม่...';
+    try {
+      const res = await fetch(`/api/studio/${SLUG}/stage1/concepts`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          genre: document.getElementById('s1-genre').value,
+          idea_hint: document.getElementById('s1-hint').value,
+        }),
+      });
+      if (!res.ok) throw new Error('สร้างคอนเซปต์ไม่สำเร็จ');
+      window.location.reload();
+    } catch (e) { showToast(e.message, 'error'); btn.disabled = false; btn.textContent = '✨ คิดคอนเซปต์ใหม่ 5 เรื่อง'; }
+  }
+
+  async function approveStage1(idx) {
+    const res = await fetch(`/api/studio/${SLUG}/stage1/approve`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ concept_index: idx }),
+    });
+    if (!res.ok) { showToast('อนุมัติไม่สำเร็จ', 'error'); return; }
+    window.location.reload();
+  }
+
+  // Stage 2
+  async function generateStage2Outline() {
+    const btn = document.getElementById('btn-s2-gen');
+    btn.disabled = true; btn.textContent = 'กำลังวางโครงเรื่อง...';
+    const epCount = Number(document.getElementById('s2-ep-count').value || 5);
+    const epDur = Number(document.getElementById('s2-ep-dur').value || 176);
+    try {
+      const res = await fetch(`/api/studio/${SLUG}/stage2/outline`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ep_count: epCount,
+          ep_durations: Array(epCount).fill(epDur),
+          model_name: document.getElementById('s2-model').value,
+          revision_note: document.getElementById('s2-rev').value,
+        }),
+      });
+      if (!res.ok) throw new Error('สร้างโครงเรื่องไม่สำเร็จ');
+      window.location.reload();
+    } catch (e) { showToast(e.message, 'error'); btn.disabled = false; btn.textContent = '✨ สร้างโครงเรื่อง 5 EP'; }
+  }
+
+  async function approveStage2() {
+    const res = await fetch(`/api/studio/${SLUG}/stage2/approve`, { method: 'POST' });
+    if (!res.ok) { showToast('กรุณาสร้างโครงเรื่องก่อน', 'error'); return; }
+    window.location.reload();
+  }
+
+  // Stage 3
+  async function generateStage3Chars() {
+    const btn = document.getElementById('btn-s3-gen');
+    btn.disabled = true; btn.textContent = 'กำลังออกแบบตัวละคร...';
+    try {
+      const res = await fetch(`/api/studio/${SLUG}/stage3/characters`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          character_count: Number(document.getElementById('s3-count').value || 3),
+          revision_note: document.getElementById('s3-rev').value,
+        }),
+      });
+      if (!res.ok) throw new Error('ออกแบบตัวละครไม่สำเร็จ');
+      window.location.reload();
+    } catch (e) { showToast(e.message, 'error'); btn.disabled = false; btn.textContent = '✨ ออกแบบตัวละคร + ชุด + เสียง'; }
+  }
+
+  async function selectCostume(charId, summary, eng) {
+    const res = await fetch(`/api/studio/${SLUG}/characters/${charId}/costume`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ costume_summary: summary, costume_english: eng }),
+    });
+    if (res.ok) { showToast('อัปเดตชุดและ Prompt ตัวละครแล้ว', 'success'); setTimeout(() => window.location.reload(), 300); }
+  }
+
+  async function approveStage3() {
+    const res = await fetch(`/api/studio/${SLUG}/stage3/approve`, { method: 'POST' });
+    if (!res.ok) { const d = await res.json(); showToast(d.detail || 'อนุมัติไม่สำเร็จ', 'error'); return; }
+    window.location.reload();
+  }
+
+  // Stage 4
+  async function genCharImageFlow(charId) {
+    const btn = document.getElementById(`btn-gen-char-${charId}`);
+    const promptVal = document.getElementById(`ref-prompt-${charId}`).value;
+    if (btn) { btn.disabled = true; btn.textContent = 'กำลังเปิด Flow สร้างภาพ...'; }
+    // Save edited prompt first
+    await fetch(`/api/studio/${SLUG}/characters/${charId}/costume`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ costume_summary: '', reference_prompt: promptVal }),
+    });
+    try {
+      const res = await fetch(`/api/studio/${SLUG}/characters/${charId}/generate-image`, { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'สร้างภาพไม่สำเร็จ');
+      showToast(data.message || 'สร้างภาพตัวละครสำเร็จ', 'success');
+      setTimeout(() => window.location.reload(), 500);
+    } catch (e) {
+      showToast(e.message, 'error');
+      if (btn) { btn.disabled = false; btn.textContent = '⚡ สร้างภาพ (Auto Flow)'; }
+    }
+  }
+
+  async function uploadCharImageStudio(charId, inputEl) {
+    if (!inputEl.files || !inputEl.files[0]) return;
+    const fd = new FormData(); fd.append('image', inputEl.files[0]);
+    const res = await fetch(`/api/characters/${charId}/image`, { method: 'POST', body: fd });
+    if (res.ok) { showToast('อัปโหลดภาพแล้ว กดอนุมัติเพื่อล็อกหน้า', 'success'); setTimeout(() => window.location.reload(), 400); }
+  }
+
+  async function approveCharImage(charId) {
+    const res = await fetch(`/api/studio/${SLUG}/characters/${charId}/approve-image`, { method: 'POST' });
+    if (res.ok) { showToast('อนุมัติล็อกหน้าตัวละครแล้ว', 'success'); setTimeout(() => window.location.reload(), 300); }
+  }
+
+  async function approveStage4() {
+    const res = await fetch(`/api/studio/${SLUG}/stage4/approve`, { method: 'POST' });
+    const data = await res.json();
+    if (!res.ok) { showToast(data.detail || 'กรุณาอนุมัติภาพตัวละครให้ครบ', 'error'); return; }
+    window.location.reload();
+  }
+
+  // Stage 5
+  async function generateScreenplay() {
+    const btn = document.getElementById('btn-s5-gen');
+    btn.disabled = true; btn.textContent = 'กำลังเขียนบท...';
+    try {
+      const res = await fetch(`/api/studio/${SLUG}/stage5/screenplay`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          episode_number: Number(document.getElementById('s5-ep-num').value || 1),
+          model_name: document.getElementById('s5-model').value,
+          target_duration_seconds: Number(document.getElementById('s5-dur').value || 176),
+          revision_note: document.getElementById('s5-rev').value,
+        }),
+      });
+      if (!res.ok) throw new Error('เขียนบทไม่สำเร็จ');
+      window.location.reload();
+    } catch (e) { showToast(e.message, 'error'); btn.disabled = false; btn.textContent = '✨ เขียนบท EP'; }
+  }
+
+  async function approveStage5() {
+    await fetch(`/api/studio/${SLUG}/stage5/approve`, { method: 'POST' });
+    window.location.reload();
+  }
+
+  // Stage 6: Shot-by-Shot I2V Production
+  function selectShot(idx) {
+    localStorage.setItem(`studio_shot_${SLUG}`, String(idx));
+    document.querySelectorAll('.shot-panel').forEach((p, i) => p.classList.toggle('hidden', i !== idx));
+    document.querySelectorAll('.shot-nav-btn').forEach((b, i) => {
+      b.className = i === idx
+        ? 'shot-nav-btn w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs transition bg-white text-zinc-950 font-semibold'
+        : 'shot-nav-btn w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs transition bg-white/[0.03] hover:bg-white/[0.08] text-zinc-300';
+    });
+  }
+
+  async function prepareShotPrompts(sceneId) {
+    const btn = document.getElementById(`btn-prep-${sceneId}`);
+    if (btn) { btn.disabled = true; btn.textContent = 'กำลังสร้างพรอมต์คู่...'; }
+    try {
+      const res = await fetch(`/api/studio/${SLUG}/shots/${sceneId}/prepare-prompts`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ revision_note: document.getElementById(`shot-rev-${sceneId}`).value }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'สร้างพรอมต์ไม่สำเร็จ');
+      document.getElementById(`img-prompt-${sceneId}`).value = data.scene.scene_image_prompt;
+      document.getElementById(`i2v-prompt-${sceneId}`).value = data.scene.i2v_prompt;
+      showToast('เตรียมพรอมต์คู่ (Scene Image + I2V) เรียบร้อยแล้ว', 'success');
+      return true;
+    } catch (e) {
+      showToast(e.message, 'error');
+      return false;
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = '✨ สร้าง/ปรับพรอมต์คู่ (Image + I2V)'; }
+    }
+  }
+
+  async function saveShotPrompts(sceneId) {
+    await fetch(`/api/studio/${SLUG}/shots/${sceneId}/prompts`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        scene_image_prompt: document.getElementById(`img-prompt-${sceneId}`).value,
+        i2v_prompt: document.getElementById(`i2v-prompt-${sceneId}`).value,
+      }),
+    });
+  }
+
+  async function updateShotModel(sceneId, modelName) {
+    await fetch(`/api/studio/${SLUG}/shots/${sceneId}/prompts`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model_name: modelName }),
+    });
+    window.location.reload();
+  }
+
+  async function genShotImage(sceneId) {
+    await saveShotPrompts(sceneId);
+    const btn = document.getElementById(`btn-gen-frame-${sceneId}`);
+    if (btn) { btn.disabled = true; btn.textContent = 'กำลังเจนภาพ...'; }
+    try {
+      const res = await fetch(`/api/studio/${SLUG}/shots/${sceneId}/generate-image`, { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'สร้างภาพฉากไม่สำเร็จ');
+      showToast(data.message, 'success');
+      setTimeout(() => window.location.reload(), 500);
+      return true;
+    } catch (e) {
+      showToast(e.message, 'error');
+      if (btn) { btn.disabled = false; btn.textContent = '⚡ เจนภาพฉาก (Flow)'; }
+      return false;
+    }
+  }
+
+  async function uploadShotFrame(sceneId, inputEl) {
+    if (!inputEl.files || !inputEl.files[0]) return;
+    const fd = new FormData(); fd.append('image', inputEl.files[0]);
+    const res = await fetch(`/api/studio/${SLUG}/shots/${sceneId}/upload-frame`, { method: 'POST', body: fd });
+    if (res.ok) { showToast('อัปโหลดภาพตั้งต้นฉากแล้ว', 'success'); setTimeout(() => window.location.reload(), 400); }
+  }
+
+  async function genShotVideo(sceneId) {
+    await saveShotPrompts(sceneId);
+    const btn = document.getElementById(`btn-gen-vid-${sceneId}`);
+    if (btn) { btn.disabled = true; btn.textContent = 'กำลังเจนวิดีโอ...'; }
+    try {
+      const res = await fetch(`/api/studio/${SLUG}/shots/${sceneId}/generate-video`, { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'สร้างวิดีโอไม่สำเร็จ');
+      showToast(data.message, 'success');
+      setTimeout(() => window.location.reload(), 500);
+      return true;
+    } catch (e) {
+      showToast(e.message, 'error');
+      if (btn) { btn.disabled = false; btn.textContent = '⚡ เจนวิดีโอ I2V (Flow)'; }
+      return false;
+    }
+  }
+
+  async function runFullShotAuto(sceneId) {
+    const btn = document.getElementById(`btn-auto-both-${sceneId}`);
+    if (btn) { btn.disabled = true; btn.textContent = 'กำลังรันอัตโนมัติ (พรอมต์ → ภาพ → วิดีโอ)...'; }
+    try {
+      if (!document.getElementById(`img-prompt-${sceneId}`).value.trim()) {
+        const okP = await prepareShotPrompts(sceneId);
+        if (!okP) return;
+      }
+      const resImg = await fetch(`/api/studio/${SLUG}/shots/${sceneId}/generate-image`, { method: 'POST' });
+      const dImg = await resImg.json();
+      if (!resImg.ok) throw new Error(dImg.detail || 'เจนภาพฉากไม่สำเร็จ');
+      showToast('เจนภาพฉากเสร็จแล้ว! กำลังส่งต่อเจนวิดีโอ I2V...', 'info');
+
+      const resVid = await fetch(`/api/studio/${SLUG}/shots/${sceneId}/generate-video`, { method: 'POST' });
+      const dVid = await resVid.json();
+      if (!resVid.ok) throw new Error(dVid.detail || 'เจนวิดีโอ I2V ไม่สำเร็จ');
+      showToast('เจนภาพและวิดีโอครบสมบูรณ์! กรุณาตรวจและกดอนุมัติ', 'success');
+      setTimeout(() => window.location.reload(), 600);
+    } catch (e) {
+      showToast(e.message, 'error');
+      if (btn) { btn.disabled = false; btn.textContent = '⚡ ออโต้ครบจบช็อตนี้ (สร้างพรอมต์ → เจนภาพ → เจนวิดีโอ)'; }
+    }
+  }
+
+  async function approveShotAndNext(sceneId, idx, total) {
+    await fetch(`/api/studio/${SLUG}/shots/${sceneId}/approve`, { method: 'POST' });
+    showToast('อนุมัติช็อตนี้แล้ว!', 'success');
+    if (idx + 1 < total) {
+      localStorage.setItem(`studio_shot_${SLUG}`, String(idx + 1));
+      window.location.reload();
+    } else {
+      jumpStage('stage_7_qc');
+    }
+  }
+
+  async function startNextEpisode(nextEpNum) {
+    await jumpStage('stage_5_screenplay', nextEpNum);
+  }
+
+  // Init Stage 6 shot selection or Stage 7 QC loader
+  if (CURRENT_STAGE === 'stage_6_production') {
+    const panels = document.querySelectorAll('.shot-panel');
+    if (panels.length > 0) {
+      const saved = Number(localStorage.getItem(`studio_shot_${SLUG}`) || 0);
+      selectShot(saved < panels.length ? saved : 0);
+    }
+  } else if (CURRENT_STAGE === 'stage_7_qc' && ACTIVE_EP_ID) {
+    fetch(`/api/studio/${SLUG}/episodes/${ACTIVE_EP_ID}/qc`)
+      .then(r => r.json())
+      .then(qc => {
+        document.getElementById('qc-report-container').innerHTML = (qc.categories || []).map(cat => `
+          <div class="glass-card rounded-2xl p-5 space-y-2 ${cat.passed ? '!border-emerald-500/30' : '!border-amber-500/30'}">
+            <div class="flex items-center justify-between">
+              <span class="text-sm font-semibold text-white">${cat.name}</span>
+              <span class="text-xs font-semibold ${cat.passed ? 'text-emerald-400' : 'text-amber-300'}">${cat.passed ? '✓ ผ่าน' : 'รอตรวจ'}</span>
+            </div>
+            <p class="text-xs text-zinc-400 leading-relaxed">${cat.note}</p>
+          </div>`).join('');
+      });
+  }
+</script>
+{% endblock %}

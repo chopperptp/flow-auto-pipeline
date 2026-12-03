@@ -36,7 +36,11 @@
         {% endif %}
       </div>
 
-      <div class="flex items-center gap-2.5 shrink-0">
+      <div class="flex items-center gap-2.5 shrink-0 flex-wrap">
+        <a href="/studio/{{ story.slug }}"
+          class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-400 text-zinc-950 hover:bg-emerald-300 transition">
+          🎬 เปิด AI ผู้กำกับอัตโนมัติ
+        </a>
         <button onclick="openModal('add-character-modal')"
           class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-medium bg-white/[0.06] hover:bg-white/[0.11] text-white border border-white/[0.1] transition">
           + เพิ่มตัวละคร
@@ -70,8 +74,12 @@
           {% if char.file_exists %}
           <img src="/media/{{ char.image_path }}" alt="{{ char.name }}" class="w-full h-full object-cover group-hover:scale-[1.02] transition duration-300" />
           {% else %}
-          <div class="w-full h-full flex items-center justify-center text-xs text-rose-400 p-4 text-center">
-            ไม่พบไฟล์ภาพ:<br>{{ char.image_path }}
+          <div class="w-full h-full flex flex-col items-center justify-center gap-2.5 p-5 text-center">
+            <div class="text-xs text-amber-300 font-medium">รออัปโหลดภาพอ้างอิง</div>
+            <label class="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-white text-zinc-950 hover:bg-zinc-200 cursor-pointer transition">
+              + อัปโหลดภาพ
+              <input type="file" accept=".png,.jpg,.jpeg,.webp" class="hidden" onchange="uploadCharImage({{ char.id }}, this)" />
+            </label>
           </div>
           {% endif %}
           <button onclick="copyTag('{{ char.trigger_tag }}')" title="คลิกเพื่อคัดลอกแท็ก"
@@ -82,15 +90,23 @@
         <div class="p-4 flex-1 flex flex-col justify-between gap-3">
           <div>
             <div class="font-semibold text-white text-sm">{{ char.name }}</div>
-            <p class="text-xs text-zinc-400 mt-1 line-clamp-2 leading-relaxed">{{ char.appearance_notes or "ไม่มีบันทึกจุดเด่นตัวละคร" }}</p>
+            <p class="text-xs text-zinc-400 mt-1 line-clamp-3 leading-relaxed">{{ char.appearance_notes or "ไม่มีบันทึกจุดเด่นตัวละคร" }}</p>
           </div>
-          <div class="pt-3 border-t border-white/[0.06] flex items-center justify-between text-[11px]">
+          <div class="pt-3 border-t border-white/[0.06] flex items-center justify-between text-[11px] gap-2">
             {% if char.file_exists %}
-            <span class="text-emerald-400 flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>พร้อมใช้งาน</span>
+            <label class="text-emerald-400 hover:text-emerald-300 flex items-center gap-1 cursor-pointer">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>เปลี่ยนภาพ
+              <input type="file" accept=".png,.jpg,.jpeg,.webp" class="hidden" onchange="uploadCharImage({{ char.id }}, this)" />
+            </label>
             {% else %}
-            <span class="text-rose-400">ไฟล์ภาพหายไป</span>
+            <span class="text-amber-300">ยังไม่มีภาพ</span>
             {% endif %}
-            <button onclick="deleteCharacter({{ char.id }})" class="text-zinc-500 hover:text-rose-400 transition">ลบ</button>
+            <div class="flex items-center gap-2.5">
+              {% if char.appearance_notes %}
+              <button onclick='copyNotes({{ char.appearance_notes | tojson }})' class="text-zinc-400 hover:text-white transition">คัดลอกโน้ต</button>
+              {% endif %}
+              <button onclick="deleteCharacter({{ char.id }})" class="text-zinc-500 hover:text-rose-400 transition">ลบ</button>
+            </div>
           </div>
         </div>
       </div>
@@ -140,10 +156,13 @@
             </span>
           </div>
           <div class="text-xs text-zinc-500 flex items-center gap-4 flex-wrap">
-            <span>{{ ep.total_scenes }} ฉาก</span>
+            <span>{{ ep.total_scenes }} ช็อต</span>
+            {% if ep.total_duration_seconds %}
+            <span class="font-mono text-zinc-300">{{ ep.total_duration_seconds }} วิ</span>
+            {% endif %}
             <span>เสร็จแล้ว {{ ep.completed_scenes }}</span>
             <span>รอคิว {{ ep.queued_scenes }}</span>
-            <span class="text-zinc-300 font-mono">{{ ep.total_credits }} เครดิต</span>
+            <span class="text-amber-300 font-mono">{{ ep.total_credits }} เครดิต</span>
           </div>
         </div>
 
@@ -240,7 +259,7 @@
             class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-white/[0.1] text-sm text-white focus:border-white/40 focus:outline-none">
             {% for m_name, m_info in models.items() %}
             <option value="{{ m_name }}" {% if m_name == default_model %}selected{% endif %}>
-              {{ m_name }} ({{ m_info.credit_cost }} เครดิต)
+              {{ m_name }} ({{ m_info.duration_seconds }} วิ · {{ m_info.credit_cost }} เครดิต)
             </option>
             {% endfor %}
           </select>
@@ -270,6 +289,26 @@
   function copyTag(tag) {
     navigator.clipboard.writeText(tag);
     showToast(`คัดลอกแท็ก ${tag} แล้ว`, 'info');
+  }
+
+  function copyNotes(text) {
+    navigator.clipboard.writeText(text);
+    showToast('คัดลอกโน้ต/Prompt สร้างภาพตัวละครแล้ว', 'info');
+  }
+
+  async function uploadCharImage(charId, inputEl) {
+    if (!inputEl.files || !inputEl.files[0]) return;
+    const fd = new FormData();
+    fd.append('image', inputEl.files[0]);
+    try {
+      const res = await fetch(`/api/characters/${charId}/image`, { method: 'POST', body: fd });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'อัปโหลดภาพไม่สำเร็จ');
+      showToast('อัปโหลดภาพอ้างอิงเรียบร้อยแล้ว', 'success');
+      setTimeout(() => window.location.reload(), 400);
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
   }
 
   document.getElementById('add-character-form').addEventListener('submit', async (e) => {

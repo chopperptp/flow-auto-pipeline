@@ -76,28 +76,7 @@
       </a>
 
       <!-- Live Status & Worker Control -->
-      <div class="flex items-center gap-2">
-        {% if novnc_available %}
-        <a href="/vnc/vnc.html?autoconnect=1&resize=scale&path=vnc/websockify" target="_blank"
-          class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.08] text-xs text-zinc-200 transition"
-          title="เปิดหน้าจอ Chrome เพื่อล็อกอิน Google Flow">
-          หน้าจอ Chrome
-        </a>
-        {% endif %}
-
-        {% if cloud_sync_enabled %}
-        <button id="nav-restore-btn" onclick="triggerCloudRestore()"
-          class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.08] text-xs text-zinc-200 transition"
-          title="ดึงวิดีโอและข้อมูลล่าสุดจาก Cloud">
-          ดึงอัปเดต
-        </button>
-        <button id="nav-backup-btn" onclick="triggerCloudBackup()"
-          class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.08] text-xs text-emerald-300 transition"
-          title="สำรองฐานข้อมูลและไฟล์ขึ้น Cloud">
-          สำรองข้อมูล
-        </button>
-        {% endif %}
-
+      <div class="flex items-center gap-2.5">
         <div class="hidden md:flex items-center gap-3 px-3.5 py-1.5 rounded-full bg-white/[0.03] border border-white/[0.07] text-xs">
           <span class="flex items-center gap-1.5 text-zinc-400">
             โควต้าวันนี้
@@ -120,13 +99,6 @@
           <span id="nav-countdown" class="font-mono text-amber-300 hidden"></span>
         </div>
 
-        {% if cloud_web_only %}
-        <button
-          onclick="showToast('โหมดเว็บ Cloud: รัน run_cloud_worker.bat บนคอม Windows เพื่อดึงคิวมาเจนวิดีโออัตโนมัติ', 'info')"
-          class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium bg-white/[0.06] text-zinc-200 border border-white/[0.1] hover:bg-white/[0.12] transition">
-          เจนบน PC
-        </button>
-        {% else %}
         <button
           id="nav-worker-toggle"
           onclick="toggleWorker()"
@@ -134,7 +106,6 @@
           class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition border {% if worker_managed_running %}bg-rose-500/10 text-rose-300 border-rose-500/25 hover:bg-rose-500/20{% else %}bg-white text-zinc-950 border-white hover:bg-zinc-200{% endif %}">
           {% if worker_managed_running %}หยุด Worker{% else %}เริ่ม Worker{% endif %}
         </button>
-        {% endif %}
       </div>
     </div>
   </header>
@@ -252,48 +223,6 @@
         }
       } catch (_err) {
         // Ignore transient network errors
-      }
-    }
-
-    async function triggerCloudRestore() {
-      const btn = document.getElementById('nav-restore-btn');
-      if (btn) {
-        btn.disabled = true;
-        btn.textContent = 'กำลังดึง...';
-      }
-      try {
-        const res = await fetch('/api/cloud/restore', { method: 'POST' });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || 'ดึงข้อมูลไม่สำเร็จ');
-        showToast(data.message || 'ดึงข้อมูลล่าสุดจาก Cloud เรียบร้อยแล้ว', 'success');
-        setTimeout(() => window.location.reload(), 500);
-      } catch (err) {
-        showToast(err.message, 'error');
-        if (btn) {
-          btn.disabled = false;
-          btn.textContent = 'ดึงอัปเดต';
-        }
-      }
-    }
-
-    async function triggerCloudBackup() {
-      const btn = document.getElementById('nav-backup-btn');
-      if (btn) {
-        btn.disabled = true;
-        btn.textContent = 'กำลังสำรอง...';
-      }
-      try {
-        const res = await fetch('/api/cloud/backup', { method: 'POST' });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || 'สำรองข้อมูลไม่สำเร็จ');
-        showToast(data.message || 'สำรองข้อมูลขึ้น Cloud เรียบร้อยแล้ว', 'success');
-      } catch (err) {
-        showToast(err.message, 'error');
-      } finally {
-        if (btn) {
-          btn.disabled = false;
-          btn.textContent = 'สำรองข้อมูล';
-        }
       }
     }
 

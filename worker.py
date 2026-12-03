@@ -76,6 +76,17 @@ DEFAULT_SELECTORS: dict[str, list[str]] = {
         "button:has-text('Image to Video')",
         "[role='option']:has-text('Image to Video')",
     ],
+    # Image creation mode option (for Character Reference Images & Scene Still Frames)
+    "mode_image_option": [
+        "button:has-text('Create Image')",
+        "[role='menuitem']:has-text('Create Image')",
+        "[role='option']:has-text('Create Image')",
+        "button:has-text('สร้างภาพ')",
+        "[role='option']:has-text('สร้างภาพ')",
+        "button:has-text('Image')",
+        "[role='tab']:has-text('Image')",
+        "[role='tab']:has-text('รูปภาพ')",
+    ],
     # Button to reveal or trigger image ingredient uploader
     "add_ingredient_button": [
         "button[aria-label*='ingredient' i]",
@@ -215,7 +226,9 @@ def get_selectors(cfg: dict[str, Any]) -> dict[str, list[str]]:
 
 
 def build_final_prompt(scene: dict[str, Any], cfg: dict[str, Any]) -> str:
-    """Assemble the final prompt sent to Google Flow (scene prompt + optional style prompt)."""
+    """Assemble the final prompt sent to Google Flow (uses I2V prompt when prepared)."""
+    if (scene.get("i2v_prompt") or "").strip():
+        return scene["i2v_prompt"].strip()
     prompt = scene["prompt"].strip()
     append_style = bool(cfg.get("worker", {}).get("append_visual_style", True))
     style = (scene.get("story_visual_style_prompt") or "").strip()
@@ -508,14 +521,18 @@ def run_google_flow_generation(
     aspect_ratio = scene.get("story_aspect_ratio") or "16:9"
     orientation = "Landscape" if aspect_ratio == "16:9" else "Portrait"
 
+    # Primary I2V workflow: if a still Scene Frame exists, attach it as the starting frame!
     image_paths: list[str] = []
-    for char in scene.get("resolved_characters", []):
-        abs_img = Path(char["abs_image_path"])
-        if not abs_img.is_file():
-            raise FileNotFoundError(
-                f"Character reference image missing for {char['trigger_tag']}: {abs_img}"
-            )
-        image_paths.append(str(abs_img))
+    if scene.get("frame_exists") and scene.get("abs_scene_image_path"):
+        image_paths.append(str(scene["abs_scene_image_path"]))
+    else:
+        for char in scene.get("resolved_characters", []):
+            abs_img = Path(char["abs_image_path"])
+            if not abs_img.is_file():
+                raise FileNotFoundError(
+                    f"Character reference image missing for {char['trigger_tag']}: {abs_img}"
+                )
+            image_paths.append(str(abs_img))
 
     final_prompt = build_final_prompt(scene, cfg)
     profile_dir = Path(profile["abs_user_data_dir"])
@@ -608,13 +625,28 @@ def run_google_flow_generation(
                         "Update 'file_upload_input' / 'add_ingredient_button' in config.json."
                     )
 
-            # 3. Select target model (Omni 1.1 / Veo 3.1 Lite / Draft 360p) and aspect ratio
-            logger.info("Selecting model '%s' and aspect ratio '%s'...", flow_model_label, aspect_ratio)
+            # 3. Select target model (Omni 1.2 / Veo 3.1 Lite), clip duration, and aspect ratio
+            clip_seconds = str(model_info.get("duration_seconds", scene.get("duration_seconds", 10)))
+            logger.info(
+                "Selecting model '%s', duration '%ss', and aspect ratio '%s'...",
+                flow_model_label,
+                clip_seconds,
+                aspect_ratio,
+            )
             _click_first(page, selectors["settings_button"], timeout_ms=2500, delay_ms=delay_ms)
 
             if _click_first(page, selectors["model_dropdown"], timeout_ms=3000, delay_ms=delay_ms):
                 model_opts = _format_templates(selectors["model_option_template"], label=flow_model_label)
                 _click_first(page, model_opts, timeout_ms=3000, delay_ms=delay_ms)
+
+            if "duration_dropdown" in selectors and _click_first(
+                page, selectors["duration_dropdown"], timeout_ms=2500, delay_ms=delay_ms
+            ):
+                dur_opts = _format_templates(
+                    selectors.get("duration_option_template", ["button:has-text('{seconds}s')"]),
+                    seconds=clip_seconds,
+                )
+                _click_first(page, dur_opts, timeout_ms=2500, delay_ms=delay_ms)
 
             if _click_first(page, selectors["aspect_ratio_dropdown"], timeout_ms=3000, delay_ms=delay_ms):
                 ratio_opts = _format_templates(
@@ -728,6 +760,250 @@ def run_google_flow_generation(
             context.close()
 
 
+def generate_image_on_flow(
+    prompt: str,
+    output_path: Path,
+    profile: dict[str, Any],
+    aspect_ratio: str = "9:16",
+    reference_images: list[str] | None = None,
+    cfg: dict[str, Any] | None = None,
+) -> Path:
+    """Automate Google Flow Image mode via Playwright to generate a Character Reference or Scene Still PNG."""
+    from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
+    from playwright.sync_api import sync_playwright
+
+    cfg = cfg or db.load_config()
+    selectors = get_selectors(cfg)
+    worker_cfg = cfg.get("worker", {})
+    flow_url = cfg.get("google_flow_url", "https://labs.google/fx/tools/flow")
+    headless = bool(worker_cfg.get("headless", False))
+    delay_ms = int(worker_cfg.get("action_delay_ms", 800))
+    orientation = "Landscape" if aspect_ratio == "16:9" else "Portrait"
+
+    profile_dir = Path(profile["abs_user_data_dir"])
+    profile_dir.mkdir(parents=True, exist_ok=True)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+
+    with sync_playwright() as p:
+        context = p.chromium.launch_persistent_context(
+            user_data_dir=str(profile_dir),
+            headless=headless,
+            accept_downloads=True,
+            viewport={"width": 1366, "height": 860},
+            args=_chromium_launch_args(),
+        )
+        page = context.pages[0] if context.pages else context.new_page()
+        try:
+            page.goto(flow_url, wait_until="domcontentloaded", timeout=60000)
+            page.wait_for_timeout(2500)
+
+            if _find_first_visible(page, selectors["login_required"], timeout_ms=2500):
+                raise RuntimeError(
+                    f"โปรไฟล์ '{profile['profile_name']}' ยังไม่ได้ล็อกอิน Google Flow กรุณากด 'ล็อกอิน' ก่อน"
+                )
+
+            if not _find_first_visible(page, selectors["prompt_textarea"], timeout_ms=3000):
+                _click_first(page, selectors["new_project_button"], timeout_ms=5000, delay_ms=2000)
+
+            # Switch to Image creation mode
+            _click_first(page, selectors["mode_dropdown"], timeout_ms=3500, delay_ms=delay_ms)
+            _click_first(page, selectors.get("mode_image_option", []), timeout_ms=3500, delay_ms=delay_ms)
+
+            # Capture existing large image URLs before generating
+            existing_imgs = set(
+                page.evaluate(
+                    """() => Array.from(document.querySelectorAll('img'))
+                        .filter(i => i.naturalWidth >= 300)
+                        .map(i => i.currentSrc || i.src || '')
+                        .filter(Boolean)"""
+                )
+            )
+
+            # Attach character reference images when generating a Scene Still Frame
+            for img_path in reference_images or []:
+                file_input = None
+                for sel in selectors["file_upload_input"]:
+                    loc = page.locator(sel).first
+                    if loc.count() > 0:
+                        file_input = loc
+                        break
+                if file_input is None:
+                    _click_first(page, selectors["add_ingredient_button"], timeout_ms=3000, delay_ms=delay_ms)
+                    for sel in selectors["file_upload_input"]:
+                        loc = page.locator(sel).first
+                        if loc.count() > 0:
+                            file_input = loc
+                            break
+                if file_input is not None:
+                    file_input.set_input_files(img_path)
+                    page.wait_for_timeout(delay_ms + 700)
+
+            # Aspect ratio selection
+            _click_first(page, selectors["settings_button"], timeout_ms=2000, delay_ms=delay_ms)
+            if _click_first(page, selectors["aspect_ratio_dropdown"], timeout_ms=2500, delay_ms=delay_ms):
+                ratio_opts = _format_templates(
+                    selectors["aspect_ratio_option_template"],
+                    ratio=aspect_ratio,
+                    orientation=orientation,
+                )
+                _click_first(page, ratio_opts, timeout_ms=2500, delay_ms=delay_ms)
+
+            # Fill prompt & generate
+            prompt_box = _find_first_visible(page, selectors["prompt_textarea"], timeout_ms=8000)
+            if prompt_box is None:
+                raise RuntimeError("ไม่พบช่องใส่ Prompt บน Google Flow (ปรับ selector prompt_textarea ใน config.json)")
+            prompt_box.click()
+            try:
+                prompt_box.fill(prompt)
+            except Exception:
+                page.keyboard.press("Control+A")
+                page.keyboard.type(prompt, delay=5)
+            page.wait_for_timeout(delay_ms)
+
+            if not _click_first(page, selectors["generate_button"], timeout_ms=6000, delay_ms=1500):
+                raise RuntimeError("กดปุ่ม Generate บน Google Flow ไม่สำเร็จ")
+
+            # Wait up to 180s for a new generated image
+            deadline = time.monotonic() + 180
+            new_img_src: str | None = None
+            while time.monotonic() < deadline:
+                current_imgs = page.evaluate(
+                    """() => Array.from(document.querySelectorAll('img'))
+                        .filter(i => i.naturalWidth >= 300)
+                        .map(i => i.currentSrc || i.src || '')
+                        .filter(Boolean)"""
+                )
+                fresh = [s for s in current_imgs if s not in existing_imgs]
+                if fresh:
+                    new_img_src = fresh[-1]
+                    break
+                page.wait_for_timeout(2000)
+
+            if not new_img_src:
+                raise PlaywrightTimeoutError("หมดเวลารอภาพจาก Google Flow (180 วินาที)")
+
+            if new_img_src.startswith("data:image"):
+                import base64
+
+                _, b64 = new_img_src.split(",", 1)
+                output_path.write_bytes(base64.b64decode(b64))
+            else:
+                resp = context.request.get(new_img_src, timeout=45000)
+                if not resp.ok:
+                    raise RuntimeError(f"ดาวน์โหลดภาพไม่สำเร็จ (HTTP {resp.status})")
+                output_path.write_bytes(resp.body())
+            return output_path
+        except Exception:
+            debug_shot = output_path.parent / f"debug_{output_path.stem}.png"
+            try:
+                page.screenshot(path=str(debug_shot), full_page=True)
+            except Exception:
+                pass
+            raise
+        finally:
+            context.close()
+
+
+def run_generate_character_image_task(character_id: int) -> dict[str, Any]:
+    """Generate a character reference image via Google Flow and attach it to the Character Vault."""
+    db.init_db()
+    char = db.get_character(character_id)
+    if not char:
+        return {"ok": False, "error": "ไม่พบตัวละครนี้"}
+    story = db.get_story_by_id(char["story_id"])
+    if not story:
+        return {"ok": False, "error": "ไม่พบเรื่องของตัวละครนี้"}
+    prompt = (char.get("reference_prompt") or "").strip()
+    if not prompt:
+        return {"ok": False, "error": "ตัวละครนี้ยังไม่มี Reference Image Prompt"}
+    profile = db.select_available_profile(1)
+    if not profile:
+        return {"ok": False, "error": "ไม่พบบัญชี Chrome ที่เปิดใช้งานและมีเครดิตคงเหลือ"}
+
+    dirs = db.ensure_story_dirs(story["slug"])
+    safe_stem = re.sub(r"[^a-zA-Z0-9_-]+", "_", char["trigger_tag"].lstrip("@"))
+    dest_path = dirs["characters"] / f"{safe_stem}.png"
+    try:
+        generate_image_on_flow(
+            prompt=prompt,
+            output_path=dest_path,
+            profile=profile,
+            aspect_ratio="9:16",
+        )
+        updated = db.update_character_director(
+            character_id,
+            image_path=db.to_relative_path(dest_path),
+            approval_status="generated",
+        )
+        return {"ok": True, "character": updated, "message": f"สร้างภาพอ้างอิง {char['name']} สำเร็จ กรุณาตรวจสอบและกดอนุมัติ"}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+def run_generate_shot_image_task(scene_id: int) -> dict[str, Any]:
+    """Generate the Scene Still Image (starting frame for I2V) using approved visible @CHAR_XX images."""
+    db.init_db()
+    scene = db.get_scene(scene_id)
+    if not scene:
+        return {"ok": False, "error": "ไม่พบฉากนี้"}
+    prompt = (scene.get("scene_image_prompt") or "").strip()
+    if not prompt:
+        return {"ok": False, "error": "กรุณากด 'เตรียมพรอมต์คู่ (Image + I2V)' ก่อนสร้างภาพฉาก"}
+    profile = db.select_available_profile(1)
+    if not profile:
+        return {"ok": False, "error": "ไม่พบบัญชี Chrome ที่เปิดใช้งานและมีเครดิตคงเหลือ"}
+
+    refs = [c["abs_image_path"] for c in scene.get("resolved_characters", []) if c.get("file_exists")]
+    frame_path = db.get_scene_frame_path(scene["story_slug"], scene["episode_code"], int(scene["scene_number"]))
+    try:
+        generate_image_on_flow(
+            prompt=prompt,
+            output_path=frame_path,
+            profile=profile,
+            aspect_ratio=scene.get("story_aspect_ratio") or "9:16",
+            reference_images=refs,
+        )
+        updated = db.update_scene_director(
+            scene_id,
+            scene_image_path=db.to_relative_path(frame_path),
+            approval_status="image_generated",
+        )
+        return {"ok": True, "scene": updated, "message": f"สร้างภาพตั้งต้นของ Shot {scene['scene_number']:02d} สำเร็จ"}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+def run_generate_shot_video_task(scene_id: int) -> dict[str, Any]:
+    """Run I2V video generation on Google Flow for one specific shot."""
+    db.init_db()
+    scene = db.get_scene(scene_id)
+    if not scene:
+        return {"ok": False, "error": "ไม่พบฉากนี้"}
+    required = int(scene["credit_cost"])
+    profile = db.select_available_profile(required)
+    if not profile:
+        return {"ok": False, "error": f"เครดิตคงเหลือไม่พอ (ต้องใช้ {required} เครดิต)"}
+
+    output_path = db.get_scene_output_path(scene["story_slug"], scene["episode_code"], int(scene["scene_number"]))
+    db.update_scene_status(scene_id, status="processing", assigned_profile=profile["profile_name"], error_message=None)
+    try:
+        saved_path, live_synced = run_google_flow_generation(scene, profile, output_path, db.load_config())
+        if not live_synced:
+            db.deduct_profile_credits(profile["id"], required)
+        db.update_scene_status(
+            scene_id,
+            status="completed",
+            output_path=db.to_relative_path(saved_path),
+            assigned_profile=profile["profile_name"],
+            error_message=None,
+        )
+        updated = db.update_scene_director(scene_id, approval_status="generated")
+        return {"ok": True, "scene": updated, "message": f"สร้างวิดีโอ Shot {scene['scene_number']:02d} สำเร็จ กรุณาตรวจสอบและอนุมัติ"}
+    except Exception as exc:
+        db.update_scene_status(scene_id, status="failed", assigned_profile=profile["profile_name"], error_message=str(exc))
+        return {"ok": False, "error": str(exc)}
+
+
 def run_dry_run_generation(scene: dict[str, Any], profile: dict[str, Any], output_path: Path) -> Path:
     """Simulate generation without launching Chrome (useful for testing quota rotation)."""
     logger.info(
@@ -837,15 +1113,6 @@ def process_single_cycle(dry_run: bool = False) -> str:
             profile["profile_name"],
             rem,
         )
-        # Auto-backup to Private Hugging Face Dataset if configured (no-op locally unless HF_TOKEN set)
-        try:
-            import hf_sync
-
-            if hf_sync.is_hf_sync_enabled():
-                hf_sync.backup_to_hf(include_profiles=False)
-                _notify_render_refresh()
-        except Exception as sync_err:
-            logger.warning("Cloud backup after scene skipped: %s", sync_err)
         return "processed"
 
     except Exception as exc:
@@ -865,29 +1132,8 @@ def process_single_cycle(dry_run: bool = False) -> str:
         return "failed"
 
 
-def _notify_render_refresh() -> None:
-    """Optionally notify a remote Render Web UI to reload DB & newly rendered MP4s from HF Dataset."""
-    render_url = os.environ.get("RENDER_APP_URL", "").strip().rstrip("/")
-    if not render_url:
-        return
-    import base64
-    import urllib.request
-
-    req = urllib.request.Request(f"{render_url}/api/cloud/restore", method="POST", data=b"")
-    app_pass = os.environ.get("APP_ACCESS_PASSWORD", "").strip()
-    if app_pass:
-        app_user = os.environ.get("APP_ACCESS_USER", "admin")
-        token = base64.b64encode(f"{app_user}:{app_pass}".encode("utf-8")).decode("ascii")
-        req.add_header("Authorization", f"Basic {token}")
-    try:
-        with urllib.request.urlopen(req, timeout=20):
-            logger.info("Notified remote Web UI (%s) to refresh from Cloud.", render_url)
-    except Exception as exc:
-        logger.warning("Could not notify remote Web UI (%s): %s", render_url, exc)
-
-
-def run_worker_loop(once: bool = False, dry_run: bool = False, cloud_sync: bool = False) -> None:
-    """Main worker loop with quota-aware pausing, countdown updates, and optional Hybrid Cloud sync."""
+def run_worker_loop(once: bool = False, dry_run: bool = False) -> None:
+    """Main worker loop with quota-aware pausing and countdown updates."""
     db.init_db()
     signal.signal(signal.SIGINT, _handle_signal)
     if hasattr(signal, "SIGTERM"):
@@ -895,43 +1141,16 @@ def run_worker_loop(once: bool = False, dry_run: bool = False, cloud_sync: bool 
 
     cfg = db.load_config()
     poll_interval = int(cfg.get("worker", {}).get("poll_interval_seconds", 10))
-    logger.info(
-        "Flow Auto-Pipeline worker started (once=%s, dry_run=%s, cloud_sync=%s)",
-        once,
-        dry_run,
-        cloud_sync,
-    )
-    db.set_worker_state(status="running", message="Worker online — checking drip queue...")
+    logger.info("Flow Auto-Pipeline worker started (once=%s, dry_run=%s)", once, dry_run)
+    db.set_worker_state(status="running", message="Worker กำลังตรวจสอบคิว...")
 
     try:
         while not _shutdown_requested:
-            if cloud_sync:
-                try:
-                    import hf_sync
-
-                    if hf_sync.is_hf_sync_enabled():
-                        hf_sync.restore_from_hf(include_profiles=False)
-                        db.init_db()
-                except Exception as sync_err:
-                    logger.warning("Cloud pull before poll failed: %s", sync_err)
-
             outcome = process_single_cycle(dry_run=dry_run)
-
-            if cloud_sync and outcome in ("failed", "paused_quota"):
-                try:
-                    import hf_sync
-
-                    if hf_sync.is_hf_sync_enabled():
-                        hf_sync.backup_to_hf(include_profiles=False)
-                        _notify_render_refresh()
-                except Exception as sync_err:
-                    logger.warning("Cloud push after status update failed: %s", sync_err)
-
             if once:
                 break
 
             if outcome == "processed":
-                # Immediately look for the next queued scene
                 continue
             if outcome == "paused_quota":
                 sleep_seconds = min(30, poll_interval)
@@ -940,13 +1159,12 @@ def run_worker_loop(once: bool = False, dry_run: bool = False, cloud_sync: bool 
                         break
                     time.sleep(1)
             else:
-                wait_sec = max(poll_interval, 20) if cloud_sync else poll_interval
-                for _ in range(wait_sec):
+                for _ in range(poll_interval):
                     if _shutdown_requested:
                         break
                     time.sleep(1)
     finally:
-        db.set_worker_state(status="stopped", message="Worker stopped cleanly")
+        db.set_worker_state(status="stopped", message="หยุดทำงาน")
         logger.info("Worker exited cleanly.")
 
 
@@ -964,14 +1182,27 @@ def main() -> None:
         help="Simulate generation without opening Chrome (tests quota & scheduling).",
     )
     parser.add_argument(
-        "--cloud-sync",
-        action="store_true",
-        help="Hybrid mode: pull queued scenes from Private HF Dataset and push completed MP4s back for Render Web UI.",
-    )
-    parser.add_argument(
         "--sync-credits",
         metavar="PROFILE_NAME",
         help="Open the given Chrome profile on Google Flow, read real credits, print JSON result, and exit.",
+    )
+    parser.add_argument(
+        "--gen-char-image",
+        type=int,
+        metavar="CHAR_ID",
+        help="Generate character reference image on Google Flow and print JSON result.",
+    )
+    parser.add_argument(
+        "--gen-shot-image",
+        type=int,
+        metavar="SCENE_ID",
+        help="Generate scene still frame on Google Flow and print JSON result.",
+    )
+    parser.add_argument(
+        "--gen-shot-video",
+        type=int,
+        metavar="SCENE_ID",
+        help="Generate I2V video for one shot on Google Flow and print JSON result.",
     )
     parser.add_argument(
         "--headed",
@@ -979,11 +1210,23 @@ def main() -> None:
         help="Show browser window when running --sync-credits.",
     )
     args = parser.parse_args()
+    if args.gen_char_image:
+        res = run_generate_character_image_task(args.gen_char_image)
+        print(json.dumps(res, ensure_ascii=True))
+        sys.exit(0 if res.get("ok") else 1)
+    if args.gen_shot_image:
+        res = run_generate_shot_image_task(args.gen_shot_image)
+        print(json.dumps(res, ensure_ascii=True))
+        sys.exit(0 if res.get("ok") else 1)
+    if args.gen_shot_video:
+        res = run_generate_shot_video_task(args.gen_shot_video)
+        print(json.dumps(res, ensure_ascii=True))
+        sys.exit(0 if res.get("ok") else 1)
     if args.sync_credits:
         result = sync_profile_credits(args.sync_credits, headless=not args.headed)
         print(json.dumps(result, ensure_ascii=True))
         sys.exit(0 if result.get("ok") else 1)
-    run_worker_loop(once=args.once, dry_run=args.dry_run, cloud_sync=args.cloud_sync)
+    run_worker_loop(once=args.once, dry_run=args.dry_run)
 
 
 if __name__ == "__main__":

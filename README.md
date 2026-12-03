@@ -1,13 +1,3 @@
----
-title: Flow Auto-Pipeline
-emoji: 🎬
-colorFrom: gray
-colorTo: indigo
-sdk: docker
-app_port: 7860
-pinned: false
----
-
 # Flow Auto-Pipeline
 
 A 100% free, local-first web application, quota-aware Playwright automation worker, and FastMCP server for serialized video production with **Google Flow**.

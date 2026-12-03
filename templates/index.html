@@ -8,22 +8,24 @@
   <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
     <div>
       <h1 class="text-2xl sm:text-3xl font-semibold tracking-tight text-white">ภาพรวมการผลิต</h1>
-      <p class="text-sm text-zinc-400 mt-1">จัดการซีรีส์วิดีโอ คลังตัวละคร และระบบคิวสลับโควต้า Google Flow อัตโนมัติ</p>
+      <p class="text-sm text-zinc-400 mt-1">จัดการซีรีส์ละคร คลังตัวละคร เลือกโมเดล Google Flow และคำนวณเครดิต/ความยาวตามจริง</p>
     </div>
-    <div class="flex items-center gap-2.5">
+    <div class="flex items-center gap-2 flex-wrap">
+      <button onclick="openModal('models-settings-modal')"
+        class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-zinc-300 transition">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        ตั้งค่าโมเดล Flow / AI
+      </button>
       <button onclick="syncFolders()"
-        class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-zinc-300 transition">
-        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/>
-        </svg>
+        class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-zinc-300 transition">
         ซิงก์โฟลเดอร์
       </button>
-      <button onclick="openModal('create-story-modal')"
-        class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-white text-zinc-950 hover:bg-zinc-200 transition shadow-sm">
+      <button onclick="openDramaStudio('director')"
+        class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-400 text-zinc-950 hover:bg-emerald-300 transition shadow-sm">
         <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
           <path d="M5 12h14"/><path d="M12 5v14"/>
         </svg>
-        สร้างเรื่องใหม่
+        สร้างละครใหม่
       </button>
     </div>
   </div>
@@ -32,8 +34,8 @@
   <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
     <div class="glass-card rounded-2xl p-5">
       <div class="flex items-center justify-between text-xs text-zinc-500">
-        <span>เรื่องทั้งหมด</span>
-        <svg class="w-4 h-4 text-zinc-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M7 3v18"/><path d="M3 7.5h4"/><path d="M3 12h18"/><path d="M3 16.5h4"/><path d="M17 3v18"/><path d="M17 7.5h4"/><path d="M17 16.5h4"/></svg>
+        <span>ละครทั้งหมด</span>
+        <svg class="w-4 h-4 text-zinc-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M7 3v18"/><path d="M3 12h18"/><path d="M17 3v18"/></svg>
       </div>
       <div class="text-3xl font-semibold tracking-tight text-white mt-3 font-mono">{{ stories|length }}</div>
       <div class="text-[11px] text-zinc-500 mt-1">จัดเก็บใน ./projects</div>
@@ -77,44 +79,69 @@
 
   <!-- Stories Grid -->
   <section class="space-y-4">
-    <div class="flex items-center justify-between">
-      <h2 class="text-base font-semibold text-white">โปรเจกต์เรื่องของคุณ</h2>
-      <span class="text-xs text-zinc-500">คลิกเพื่อจัดการคลังตัวละครและตอน</span>
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <h2 class="text-base font-semibold text-white">โปรเจกต์ละครของคุณ</h2>
+        <div class="inline-flex items-center gap-1">
+          <button type="button" onclick="openDramaStudio('director')" title="เพิ่มโปรเจกต์ละครใหม่"
+            class="w-7 h-7 rounded-lg bg-white/[0.06] hover:bg-emerald-400 hover:text-zinc-950 border border-white/[0.1] text-white text-sm font-bold flex items-center justify-center transition">
+            +
+          </button>
+          <button type="button" id="toggle-delete-story-btn" onclick="toggleStoryDeleteMode()" title="เลือก/ลบโปรเจกต์ละคร"
+            class="w-7 h-7 rounded-lg bg-white/[0.06] hover:bg-rose-500/20 hover:text-rose-300 hover:border-rose-500/40 border border-white/[0.1] text-zinc-300 text-sm font-bold flex items-center justify-center transition">
+            &minus;
+          </button>
+        </div>
+      </div>
+      <div class="flex items-center gap-3">
+        <span id="delete-mode-hint" class="hidden text-xs text-rose-300 bg-rose-500/10 border border-rose-500/25 px-2.5 py-1 rounded-lg">
+          โหมดลบเปิดอยู่: กดปุ่ม &minus; บนโปรเจกต์ที่ต้องการลบ
+        </span>
+        <span class="text-xs text-zinc-500">คลิกเพื่อจัดการคลังตัวละครและตอน</span>
+      </div>
     </div>
 
     {% if stories %}
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
       {% for story in stories %}
-      <a href="/stories/{{ story.slug }}" class="glass-card glass-card-hover rounded-2xl p-5 flex flex-col justify-between group">
+      <div class="story-card glass-card glass-card-hover rounded-2xl p-5 flex flex-col justify-between group relative">
         <div>
-          <div class="flex items-start justify-between gap-3">
-            <h3 class="text-base font-semibold text-white group-hover:text-zinc-100 leading-snug">
+          <div class="flex items-start justify-between gap-2">
+            <a href="/stories/{{ story.slug }}" class="text-base font-semibold text-white group-hover:text-zinc-100 leading-snug hover:underline">
               {{ story.title }}
-            </h3>
-            <span class="px-2 py-0.5 rounded-md text-[11px] font-mono bg-white/[0.05] text-zinc-300 border border-white/[0.08] shrink-0">
-              {{ story.aspect_ratio }}
-            </span>
+            </a>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <span class="px-2 py-0.5 rounded-md text-[11px] font-mono bg-white/[0.05] text-zinc-300 border border-white/[0.08]">
+                {{ story.aspect_ratio }}
+              </span>
+              <button type="button"
+                data-slug="{{ story.slug }}"
+                data-title="{{ story.title }}"
+                onclick="deleteStory(this.dataset.slug, this.dataset.title)"
+                title="ลบโปรเจกต์นี้"
+                class="story-delete-btn w-6 h-6 rounded-md bg-white/[0.04] hover:bg-rose-500 hover:text-white border border-white/[0.08] hover:border-rose-500 text-zinc-400 text-xs font-bold flex items-center justify-center transition">
+                &minus;
+              </button>
+            </div>
           </div>
-          <div class="text-[11px] font-mono text-zinc-600 mt-1">projects/{{ story.slug }}/</div>
-          <p class="text-xs text-zinc-400 mt-3 line-clamp-2 leading-relaxed">
+          <div class="text-[11px] font-mono text-zinc-500 mt-1">{{ story.default_model or default_model }}</div>
+          <a href="/stories/{{ story.slug }}" class="block text-xs text-zinc-400 mt-3 line-clamp-2 leading-relaxed">
             {{ story.synopsis or "ยังไม่มีเรื่องย่อ" }}
-          </p>
-          {% if story.visual_style_prompt %}
-          <div class="mt-3 px-3 py-2 rounded-xl bg-white/[0.025] border border-white/[0.05] text-[11px] text-zinc-400 line-clamp-2">
-            <span class="text-zinc-300 font-medium">สไตล์ภาพ:</span> {{ story.visual_style_prompt }}
-          </div>
-          {% endif %}
+          </a>
         </div>
 
-        <div class="mt-5 pt-3.5 border-t border-white/[0.06] flex items-center justify-between text-xs text-zinc-500">
+        <div class="mt-5 pt-3.5 border-t border-white/[0.06] flex items-center justify-between text-xs text-zinc-500 gap-2">
           <div class="flex items-center gap-3">
             <span><strong class="text-zinc-200 font-medium">{{ story.character_count }}</strong> ตัวละคร</span>
             <span><strong class="text-zinc-200 font-medium">{{ story.episode_count }}</strong> ตอน</span>
-            <span><strong class="text-emerald-400 font-medium">{{ story.completed_scenes }}</strong>/{{ story.scene_count }} คลิป</span>
+            <span><strong class="text-emerald-400 font-medium">{{ story.completed_scenes }}</strong>/{{ story.scene_count }} ช็อต</span>
           </div>
-          <span class="text-zinc-400 group-hover:text-white group-hover:translate-x-0.5 transition">เปิด &rarr;</span>
+          <div class="flex items-center gap-2.5 shrink-0">
+            <a href="/studio/{{ story.slug }}" class="text-emerald-400 hover:text-emerald-300 font-medium transition">🎬 สตูดิโอ</a>
+            <a href="/stories/{{ story.slug }}" class="text-zinc-400 hover:text-white transition">เปิด &rarr;</a>
+          </div>
         </div>
-      </a>
+      </div>
       {% endfor %}
     </div>
     {% else %}
@@ -122,11 +149,11 @@
       <div class="w-11 h-11 rounded-2xl bg-white/[0.05] border border-white/[0.08] flex items-center justify-center mx-auto text-zinc-400 mb-4">
         <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3Z"/><path d="m6.2 5.3 3.1 3.9"/><path d="m12.4 3.4 3.1 4"/><path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
       </div>
-      <div class="text-sm font-medium text-zinc-200">ยังไม่มีโปรเจกต์เรื่อง</div>
-      <p class="text-xs text-zinc-500 mt-1.5 max-w-md mx-auto">เริ่มต้นสร้างเรื่องแรกของคุณเพื่อเก็บคลังภาพตัวละครและสร้างคิวผลิตวิดีโอทีละตอน</p>
-      <button onclick="openModal('create-story-modal')"
-        class="mt-5 inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-white text-zinc-950 hover:bg-zinc-200 transition">
-        + สร้างเรื่องแรก
+      <div class="text-sm font-medium text-zinc-200">ยังไม่มีโปรเจกต์ละคร</div>
+      <p class="text-xs text-zinc-500 mt-1.5 max-w-md mx-auto">ให้ AI ผู้กำกับอัตโนมัติช่วยคิดบท ออกแบบตัวละคร สร้างภาพอ้างอิง และผลิตทีละช็อตครบ 7 ขั้นตอน</p>
+      <button onclick="openDramaStudio('director')"
+        class="mt-5 inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-400 text-zinc-950 hover:bg-emerald-300 transition">
+        + สร้างละครเรื่องแรก
       </button>
     </div>
     {% endif %}
@@ -138,8 +165,7 @@
       <div>
         <h2 class="text-base font-semibold text-white">บัญชี Chrome สำหรับสลับโควต้า</h2>
         <p class="text-xs text-zinc-500 mt-1">
-          โควต้าฟรี 50 เครดิต/วัน/บัญชี (รีเซ็ตหลังใช้งานครั้งแรก 24 ชม. 5 นาที) &middot; ล็อกอินครั้งแรกด้วยคำสั่ง
-          <code class="px-1.5 py-0.5 rounded-md bg-white/[0.06] text-zinc-200 font-mono text-[11px]">python setup_profile.py profile_1</code>
+          โควต้าฟรี 50 เครดิต/วัน/บัญชี (หรือ Pro/Ultra ตามจริง) &middot; กด <strong>ซิงก์เครดิตจริง</strong> เพื่อดึงยอดจริงจาก Google Flow
         </p>
       </div>
       <button onclick="openModal('add-profile-modal')"
@@ -206,43 +232,385 @@
   </section>
 </div>
 
-<!-- Create Story Modal -->
-<div id="create-story-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-  <div class="bg-elevated border border-white/[0.1] rounded-2xl max-w-lg w-full p-6 shadow-2xl">
-    <div class="flex items-center justify-between mb-5">
+<!-- ========================================================================= -->
+<!-- DRAMA CREATION STUDIO MODAL (AI Script + Characters + EP Budget Calculator) -->
+<!-- ========================================================================= -->
+<div id="create-story-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="bg-elevated border border-white/[0.1] rounded-2xl max-w-4xl w-full max-h-[92vh] overflow-y-auto p-6 shadow-2xl space-y-5">
+    <div class="flex items-center justify-between border-b border-white/[0.07] pb-4">
       <div>
-        <h3 class="text-base font-semibold text-white">สร้างเรื่องใหม่</h3>
-        <p class="text-xs text-zinc-500 mt-0.5">ตั้งค่าพื้นฐานและสไตล์ภาพประจำซีรีส์</p>
+        <h3 class="text-lg font-semibold text-white">สร้างละครใหม่</h3>
+        <p class="text-xs text-zinc-500 mt-0.5">เลือกโมเดล Google Flow, กำหนดจำนวน EP และความยาวเป็นวินาที &mdash; ระบบคำนวณจำนวน Shot &amp; เครดิตจริงให้อัตโนมัติ</p>
       </div>
-      <button onclick="closeModal('create-story-modal')" class="w-7 h-7 rounded-lg hover:bg-white/[0.06] text-zinc-400 hover:text-white flex items-center justify-center">&times;</button>
+      <button onclick="closeModal('create-story-modal')" class="w-8 h-8 rounded-lg hover:bg-white/[0.06] text-zinc-400 hover:text-white flex items-center justify-center text-lg">&times;</button>
     </div>
-    <form id="create-story-form" class="space-y-4">
+
+    <!-- Mode Switch (Unified 3 Modes inside 1 Modal) -->
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-1.5 p-1 rounded-xl bg-canvas border border-white/[0.07]">
+      <button id="drama-tab-director" type="button" onclick="switchDramaTab('director')" class="py-2 px-3 rounded-lg text-xs font-semibold bg-emerald-400 text-zinc-950 transition">
+        🎬 AI ผู้กำกับอัตโนมัติ (ครบ 7 ขั้น)
+      </button>
+      <button id="drama-tab-ai" type="button" onclick="switchDramaTab('ai')" class="py-2 px-3 rounded-lg text-xs font-medium text-zinc-400 hover:text-white transition">
+        ⚡ แตกบท &amp; EP แบบด่วน
+      </button>
+      <button id="drama-tab-blank" type="button" onclick="switchDramaTab('blank')" class="py-2 px-3 rounded-lg text-xs font-medium text-zinc-400 hover:text-white transition">
+        📄 สร้างเรื่องเปล่าเอง
+      </button>
+    </div>
+
+    <!-- TAB 1 (DEFAULT): END-TO-END 7-STAGE AI DIRECTOR -->
+    <form id="start-director-form" class="space-y-4">
+      <div class="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-200 leading-relaxed">
+        <strong>โหมดครบวงจรตาม Master Prompt (แนะนำ):</strong> AI จะเริ่มจากคิด 5 คอนเซปต์ให้เลือก &rarr; วางแผน EP และคำนวณเครดิตจริง &rarr; ออกแบบตัวละคร/ชุด &rarr; สั่ง Google Flow สร้างภาพตัวละครอัตโนมัติ &rarr; เขียนบท &rarr; สร้างภาพช็อตและวิดีโอ I2V ทีละช็อตจนจบ (หยุดรอคุณอนุมัติทุกขั้น)
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-xs font-medium text-zinc-300 mb-1.5">แนวละครที่ต้องการ</label>
+          <select name="genre" class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-white/[0.1] text-sm text-white">
+            <option value="ผสมหลากหลายแนว">ให้ AI เสนอ 5 แนวหลากหลาย (แนะนำ)</option>
+            <option value="ดราม่าลึกลับ">ดราม่าลึกลับ (Mystery Drama)</option>
+            <option value="โรแมนติกคอมเมดี้">โรแมนติกคอมเมดี้</option>
+            <option value="สยองขวัญ/ระทึกขวัญ">สยองขวัญ / ระทึกขวัญจิตวิทยา</option>
+            <option value="พีเรียดไทย">พีเรียดไทย</option>
+            <option value="ดราม่าครอบครัวเสียดสี">ดราม่าครอบครัวเสียดสี</option>
+            <option value="ไซไฟ/แฟนตาซี">ไซไฟ / แฟนตาซี</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-zinc-300 mb-1.5">ไอเดียหรือธีมคร่าวๆ (ไม่บังคับ)</label>
+          <input type="text" name="idea_hint" placeholder="เช่น ความลับในบ้านคนรวย หรือปล่อยว่างให้ AI คิดสดใหม่"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-white/[0.1] text-sm text-white placeholder-zinc-600" />
+        </div>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-xs font-medium text-zinc-300 mb-1.5">สัดส่วนภาพ (TikTok-First)</label>
+          <select name="aspect_ratio" class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-white/[0.1] text-sm text-white">
+            <option value="9:16" selected>9:16 แนวตั้ง (TikTok / Reels / Shorts)</option>
+            <option value="16:9">16:9 แนวนอน (YouTube / ภาพยนตร์)</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-zinc-300 mb-1.5">โมเดล Google Flow เริ่มต้น</label>
+          <select name="model_name" class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-white/[0.1] text-sm text-white">
+            {% for m_name, m_info in models.items() %}
+            <option value="{{ m_name }}" {% if m_info.duration_seconds == 8 %}selected{% endif %}>
+              {{ m_name }} ({{ m_info.duration_seconds }} วิ · {{ m_info.credit_cost }} cr)
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="flex items-center justify-between pt-2 border-t border-white/[0.06]">
+        <div class="text-[11px] text-zinc-500">
+          {% if has_gemini_key %}
+            <span class="text-emerald-400">✓ เชื่อมต่อ Gemini AI ({{ gemini_model }}) แล้ว</span>
+          {% else %}
+            พร้อมใช้งานทันที (ใส่ <strong>Gemini API Key ฟรี</strong> ในปุ่มตั้งค่าเพื่อบทสมจริงยิ่งขึ้น)
+          {% endif %}
+        </div>
+        <div class="flex gap-2">
+          <button type="button" onclick="closeModal('create-story-modal')" class="px-4 py-2 rounded-xl text-xs font-medium text-zinc-400 hover:text-white">ยกเลิก</button>
+          <button id="btn-start-director" type="submit" class="px-5 py-2.5 rounded-xl text-xs font-semibold bg-emerald-400 text-zinc-950 hover:bg-emerald-300 transition">
+            ✨ เริ่มขั้นที่ 1 (คิด 5 คอนเซปต์)
+          </button>
+        </div>
+      </div>
+    </form>
+
+    <!-- TAB 2: QUICK AI DRAMA PLANNER WIZARD -->
+    <div id="drama-pane-ai" class="hidden space-y-5">
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-4">
+        <div class="md:col-span-7">
+          <label class="block text-xs font-medium text-zinc-300 mb-1.5">ชื่อละคร หรือ ไอเดียเรื่อง *</label>
+          <input id="planner-idea" type="text" placeholder="เช่น แค้นรักเรือนหอ — แม่หญิงย้อนเวลามาสืบความจริงในเรือนโบราณ"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-white/[0.1] text-sm text-white placeholder-zinc-600 focus:border-white/40 focus:outline-none" />
+        </div>
+        <div class="md:col-span-3">
+          <label class="block text-xs font-medium text-zinc-300 mb-1.5">แนวละคร</label>
+          <select id="planner-genre"
+            class="w-full px-3 py-2.5 rounded-xl bg-canvas border border-white/[0.1] text-sm text-white focus:border-white/40 focus:outline-none">
+            {% for g in genres %}
+            <option value="{{ g }}">{{ g }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="md:col-span-2">
+          <label class="block text-xs font-medium text-zinc-300 mb-1.5">ตัวละคร (ตัว)</label>
+          <input id="planner-char-count" type="number" min="2" max="6" value="3"
+            class="w-full px-3 py-2.5 rounded-xl bg-canvas border border-white/[0.1] text-sm font-mono text-white focus:border-white/40 focus:outline-none" />
+        </div>
+      </div>
+
+      <!-- Flow Model & Aspect Ratio Row -->
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-4">
+        <div class="md:col-span-7">
+          <label class="block text-xs font-medium text-zinc-300 mb-1.5">เลือกโมเดล Google Flow (ระบุความยาวและเครดิตตามจริง)</label>
+          <select id="planner-model" onchange="onPlannerModelChange()"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-white/[0.1] text-sm text-white focus:border-white/40 focus:outline-none">
+            {% for m_name, m_info in models.items() %}
+            <option value="{{ m_name }}" {% if m_name == default_model %}selected{% endif %}>
+              {{ m_name }} &mdash; {{ m_info.duration_seconds }} วิ · {{ m_info.credit_cost }} เครดิต/ช็อต
+            </option>
+            {% endfor %}
+          </select>
+          <div id="planner-model-desc" class="text-[11px] text-zinc-500 mt-1.5"></div>
+        </div>
+        <div class="md:col-span-3">
+          <label class="block text-xs font-medium text-zinc-300 mb-1.5">อัตราส่วนภาพ</label>
+          <select id="planner-ratio"
+            class="w-full px-3 py-2.5 rounded-xl bg-canvas border border-white/[0.1] text-sm text-white focus:border-white/40 focus:outline-none">
+            <option value="16:9">16:9 (แนวนอน)</option>
+            <option value="9:16">9:16 (แนวตั้ง Shorts)</option>
+          </select>
+        </div>
+        <div class="md:col-span-2">
+          <label class="block text-xs font-medium text-zinc-300 mb-1.5">จำนวน EP</label>
+          <input id="planner-ep-count" type="number" min="1" max="12" value="3" onchange="rebuildEpisodeRows()"
+            class="w-full px-3 py-2.5 rounded-xl bg-canvas border border-white/[0.1] text-sm font-mono text-white focus:border-white/40 focus:outline-none" />
+        </div>
+      </div>
+
+      <!-- Per-Episode Duration & Live Shot/Credit Table -->
+      <div class="rounded-2xl bg-canvas border border-white/[0.08] p-4 space-y-3">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div class="text-xs font-semibold text-white">กำหนดความยาวแต่ละ EP (วินาที) &mdash; คำนวณจำนวน Shot และเครดิตตามจริง</div>
+          <div class="flex items-center gap-1.5 text-[11px]">
+            <span class="text-zinc-500">ตั้งทุกตอน:</span>
+            <button type="button" onclick="setAllEpDuration(60)" class="px-2 py-0.5 rounded-md bg-white/[0.06] hover:bg-white/[0.12] text-zinc-300">60 วิ</button>
+            <button type="button" onclick="setAllEpDuration(120)" class="px-2 py-0.5 rounded-md bg-white/[0.06] hover:bg-white/[0.12] text-zinc-300">120 วิ</button>
+            <button type="button" onclick="setAllEpDuration(180)" class="px-2 py-0.5 rounded-md bg-white/[0.06] hover:bg-white/[0.12] text-zinc-300">180 วิ (3 นาที)</button>
+          </div>
+        </div>
+
+        <div id="planner-ep-rows" class="space-y-2 max-h-52 overflow-y-auto pr-1"></div>
+
+        <!-- Live Grand Total Strip -->
+        <div class="pt-3 border-t border-white/[0.07] grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+          <div class="p-2.5 rounded-xl bg-white/[0.03] border border-white/[0.06]">
+            <div class="text-[10px] text-zinc-500">จำนวนช็อตรวม</div>
+            <div id="calc-total-shots" class="text-base font-semibold font-mono text-white mt-0.5">0 shot</div>
+          </div>
+          <div class="p-2.5 rounded-xl bg-white/[0.03] border border-white/[0.06]">
+            <div class="text-[10px] text-zinc-500">ความยาวรวมทุก EP</div>
+            <div id="calc-total-duration" class="text-base font-semibold font-mono text-white mt-0.5">0 วิ</div>
+          </div>
+          <div class="p-2.5 rounded-xl bg-white/[0.03] border border-white/[0.06]">
+            <div class="text-[10px] text-zinc-500">เครดิตจริงรวมทั้งเรื่อง</div>
+            <div id="calc-total-credits" class="text-base font-semibold font-mono text-amber-300 mt-0.5">0 cr</div>
+          </div>
+          <div class="p-2.5 rounded-xl bg-white/[0.03] border border-white/[0.06]">
+            <div class="text-[10px] text-zinc-500">เทียบโควต้าของคุณ ({{ quota.total_daily_capacity }}/วัน)</div>
+            <div id="calc-est-days" class="text-base font-semibold font-mono text-emerald-400 mt-0.5">~1 วัน</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Generate Script Button -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="text-[11px] text-zinc-500">
+          {% if has_gemini_key %}
+            <span class="text-emerald-400">✓ เชื่อมต่อ Gemini AI ({{ gemini_model }}) แล้ว</span> &mdash; AI จะแต่งบทและแตกทุก Shot ใหม่อย่างละเอียด
+          {% else %}
+            ทำงานได้ทันทีด้วยระบบแตกโครงเรื่องอัจฉริยะ (หรือใส่คีย์ <strong>Gemini API ฟรี</strong> ในปุ่ม <em>ตั้งค่าโมเดล Flow / AI</em> เพื่อให้ AI แต่งบทสมจริงยิ่งขึ้น)
+          {% endif %}
+        </div>
+        <button id="btn-generate-plan" type="button" onclick="generateDramaPlan()"
+          class="px-5 py-2.5 rounded-xl text-xs font-semibold bg-white text-zinc-950 hover:bg-zinc-200 transition shrink-0">
+          ✨ คิดบทละคร + ตัวละคร + แตก Shot
+        </button>
+      </div>
+
+      <!-- Generated Drama Plan Preview -->
+      <div id="plan-preview-section" class="hidden space-y-4 pt-4 border-t border-white/[0.08]">
+        <div class="flex items-center justify-between flex-wrap gap-2">
+          <div>
+            <span class="text-xs font-semibold text-emerald-400">✓ คิดบทละครเสร็จสมบูรณ์</span>
+            <span id="plan-engine-badge" class="ml-2 px-2 py-0.5 rounded-md text-[10px] font-mono bg-white/[0.06] text-zinc-300"></span>
+          </div>
+          <button id="btn-save-plan" type="button" onclick="saveGeneratedPlan()"
+            class="px-5 py-2.5 rounded-xl text-xs font-semibold bg-emerald-400 text-zinc-950 hover:bg-emerald-300 transition">
+            สร้างละคร + ตัวละคร + ทุก EP เข้าโปรเจกต์ &rarr;
+          </button>
+        </div>
+
+        <div id="plan-warning-box" class="hidden p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs text-amber-200"></div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          <div>
+            <label class="block text-[11px] text-zinc-400 mb-1">ชื่อละคร (แก้ไขได้)</label>
+            <input id="preview-title" type="text" class="w-full px-3 py-2 rounded-xl bg-canvas border border-white/[0.1] text-sm text-white" />
+          </div>
+          <div>
+            <label class="block text-[11px] text-zinc-400 mb-1">สไตล์ภาพประจำเรื่อง (English Style Prompt)</label>
+            <input id="preview-style" type="text" class="w-full px-3 py-2 rounded-xl bg-canvas border border-white/[0.1] text-xs text-zinc-200" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-[11px] text-zinc-400 mb-1">เรื่องย่อ (แก้ไขได้)</label>
+          <textarea id="preview-synopsis" rows="2" class="w-full px-3 py-2 rounded-xl bg-canvas border border-white/[0.1] text-xs text-zinc-200"></textarea>
+        </div>
+
+        <!-- Characters Preview -->
+        <div class="space-y-2">
+          <div class="text-xs font-semibold text-white">ตัวละครที่ออกแบบให้ (จะถูกเพิ่มเข้า Character Vault อัตโนมัติ)</div>
+          <div id="preview-characters" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+        </div>
+
+        <!-- Episodes & Shots Preview -->
+        <div class="space-y-2">
+          <div class="text-xs font-semibold text-white">แผนตอนและรายการ Shot ทั้งหมด</div>
+          <div id="preview-episodes" class="space-y-2.5 max-h-72 overflow-y-auto pr-1"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 2: QUICK BLANK STORY -->
+    <form id="create-story-form" class="hidden space-y-4">
       <div>
         <label class="block text-xs font-medium text-zinc-300 mb-1.5">ชื่อเรื่อง *</label>
         <input type="text" name="title" required placeholder="เช่น ซามูไรไซเบอร์แห่งนีโอโตเกียว"
-          class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-white/[0.1] text-sm text-white placeholder-zinc-600 focus:border-white/40 focus:outline-none transition" />
+          class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-white/[0.1] text-sm text-white placeholder-zinc-600 focus:border-white/40 focus:outline-none" />
       </div>
-      <div>
-        <label class="block text-xs font-medium text-zinc-300 mb-1.5">อัตราส่วนภาพเริ่มต้น</label>
-        <select name="aspect_ratio"
-          class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-white/[0.1] text-sm text-white focus:border-white/40 focus:outline-none transition">
-          <option value="16:9">16:9 (แนวนอน &mdash; YouTube / ภาพยนตร์)</option>
-          <option value="9:16">9:16 (แนวตั้ง &mdash; Shorts / Reels / TikTok)</option>
-        </select>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-xs font-medium text-zinc-300 mb-1.5">อัตราส่วนภาพเริ่มต้น</label>
+          <select name="aspect_ratio"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-white/[0.1] text-sm text-white">
+            <option value="16:9">16:9 (แนวนอน &mdash; YouTube / ภาพยนตร์)</option>
+            <option value="9:16">9:16 (แนวตั้ง &mdash; Shorts / Reels / TikTok)</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-zinc-300 mb-1.5">โมเดล Google Flow เริ่มต้น</label>
+          <select name="default_model"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-white/[0.1] text-sm text-white">
+            {% for m_name, m_info in models.items() %}
+            <option value="{{ m_name }}" {% if m_name == default_model %}selected{% endif %}>
+              {{ m_name }} ({{ m_info.duration_seconds }} วิ · {{ m_info.credit_cost }} cr)
+            </option>
+            {% endfor %}
+          </select>
+        </div>
       </div>
       <div>
         <label class="block text-xs font-medium text-zinc-300 mb-1.5">เรื่องย่อ</label>
-        <textarea name="synopsis" rows="3" placeholder="สรุปเนื้อเรื่องคร่าวๆ ของซีรีส์นี้..."
-          class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-white/[0.1] text-sm text-white placeholder-zinc-600 focus:border-white/40 focus:outline-none transition"></textarea>
+        <textarea name="synopsis" rows="3" placeholder="สรุปเนื้อเรื่องคร่าวๆ..."
+          class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-white/[0.1] text-sm text-white placeholder-zinc-600"></textarea>
       </div>
       <div>
-        <label class="block text-xs font-medium text-zinc-300 mb-1.5">Prompt สไตล์ภาพประจำเรื่อง <span class="text-zinc-500 font-normal">(ต่อท้ายให้ทุกฉากอัตโนมัติ)</span></label>
-        <textarea name="visual_style_prompt" rows="2" placeholder="เช่น Cinematic cyberpunk anime, moody neon rain lighting, 35mm film grain"
-          class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-white/[0.1] text-sm text-white placeholder-zinc-600 focus:border-white/40 focus:outline-none transition"></textarea>
+        <label class="block text-xs font-medium text-zinc-300 mb-1.5">Prompt สไตล์ภาพประจำเรื่อง</label>
+        <textarea name="visual_style_prompt" rows="2" placeholder="เช่น Cinematic neon noir, 35mm film grain"
+          class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-white/[0.1] text-sm text-white placeholder-zinc-600"></textarea>
       </div>
       <div class="flex justify-end gap-2 pt-2">
         <button type="button" onclick="closeModal('create-story-modal')" class="px-4 py-2 rounded-xl text-xs font-medium text-zinc-400 hover:text-white hover:bg-white/[0.05]">ยกเลิก</button>
-        <button type="submit" class="px-4 py-2 rounded-xl text-xs font-semibold bg-white text-zinc-950 hover:bg-zinc-200 transition">สร้างเรื่อง</button>
+        <button type="submit" class="px-4 py-2 rounded-xl text-xs font-semibold bg-white text-zinc-950 hover:bg-zinc-200 transition">สร้างเรื่องเปล่า</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- FLOW MODELS & AI PLANNER SETTINGS MODAL -->
+<!-- ========================================================================= -->
+<div id="models-settings-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="bg-elevated border border-white/[0.1] rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl space-y-5">
+    <div class="flex items-center justify-between border-b border-white/[0.07] pb-4">
+      <div>
+        <h3 class="text-base font-semibold text-white">ตั้งค่าโมเดล Google Flow &amp; Gemini AI</h3>
+        <p class="text-xs text-zinc-500 mt-0.5">ปรับจำนวนวินาที/เครดิตของแต่ละโมเดลให้ตรงกับ Google Flow ล่าสุดได้เองตลอดเวลา</p>
+      </div>
+      <button onclick="closeModal('models-settings-modal')" class="w-7 h-7 rounded-lg hover:bg-white/[0.06] text-zinc-400 hover:text-white flex items-center justify-center">&times;</button>
+    </div>
+
+    <!-- Current Flow Models List -->
+    <div class="space-y-2">
+      <div class="text-xs font-semibold text-zinc-300">โมเดล Google Flow ที่ใช้งานได้</div>
+      <div class="rounded-xl border border-white/[0.08] overflow-hidden">
+        <table class="w-full text-left text-xs">
+          <thead class="bg-canvas text-[11px] text-zinc-500">
+            <tr>
+              <th class="py-2 px-3">ชื่อโมเดล</th>
+              <th class="py-2 px-3">ความยาว</th>
+              <th class="py-2 px-3">เครดิต</th>
+              <th class="py-2 px-3 text-right">จัดการ</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-white/[0.06]">
+            {% for m_name, m_info in models.items() %}
+            <tr>
+              <td class="py-2.5 px-3">
+                <div class="font-medium text-white">
+                  {{ m_name }}
+                  {% if m_name == default_model %}<span class="ml-1 px-1.5 py-0.5 rounded text-[10px] bg-white/10 text-zinc-200">ค่าเริ่มต้น</span>{% endif %}
+                </div>
+                <div class="text-[11px] text-zinc-500">{{ m_info.description }}</div>
+              </td>
+              <td class="py-2.5 px-3 font-mono text-zinc-200">{{ m_info.duration_seconds }} วิ</td>
+              <td class="py-2.5 px-3 font-mono text-amber-300">{{ m_info.credit_cost }} cr</td>
+              <td class="py-2.5 px-3 text-right">
+                <button onclick="deleteModel('{{ m_name }}')" class="text-zinc-500 hover:text-rose-400">ลบ</button>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Add / Update Model Form -->
+    <form id="upsert-model-form" class="p-4 rounded-xl bg-canvas border border-white/[0.07] space-y-3">
+      <div class="text-xs font-semibold text-white">เพิ่มหรือแก้ไขโมเดล Flow</div>
+      <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+        <div class="sm:col-span-5">
+          <label class="block text-[11px] text-zinc-400 mb-1">ชื่อโมเดล</label>
+          <input name="name" required placeholder="เช่น Omni 1.2 Flash 1080p (10s)"
+            class="w-full px-3 py-2 rounded-lg bg-elevated border border-white/[0.1] text-xs text-white" />
+        </div>
+        <div class="sm:col-span-2">
+          <label class="block text-[11px] text-zinc-400 mb-1">กี่วินาที</label>
+          <input name="duration_seconds" type="number" min="1" max="60" value="10" required
+            class="w-full px-3 py-2 rounded-lg bg-elevated border border-white/[0.1] text-xs font-mono text-white" />
+        </div>
+        <div class="sm:col-span-2">
+          <label class="block text-[11px] text-zinc-400 mb-1">กี่เครดิต</label>
+          <input name="credit_cost" type="number" min="1" max="500" value="30" required
+            class="w-full px-3 py-2 rounded-lg bg-elevated border border-white/[0.1] text-xs font-mono text-white" />
+        </div>
+        <div class="sm:col-span-3">
+          <label class="block text-[11px] text-zinc-400 mb-1">ชื่อปุ่มใน Flow</label>
+          <input name="flow_label" placeholder="Omni 1.2"
+            class="w-full px-3 py-2 rounded-lg bg-elevated border border-white/[0.1] text-xs text-white" />
+        </div>
+      </div>
+      <div class="flex items-center justify-between pt-1">
+        <label class="inline-flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
+          <input type="checkbox" name="set_as_default" class="accent-white" />
+          ตั้งเป็นโมเดลเริ่มต้น
+        </label>
+        <button type="submit" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-white text-zinc-950 hover:bg-zinc-200 transition">บันทึกโมเดล</button>
+      </div>
+    </form>
+
+    <!-- Optional Free Gemini API Key for Smarter Script Writing -->
+    <form id="ai-settings-form" class="p-4 rounded-xl bg-canvas border border-white/[0.07] space-y-3">
+      <div class="flex items-center justify-between">
+        <div class="text-xs font-semibold text-white">Gemini API Key (ฟรีจาก Google AI Studio &mdash; ไม่บังคับ)</div>
+        {% if has_gemini_key %}
+        <span class="text-[11px] text-emerald-400">✓ ตั้งค่าแล้ว</span>
+        {% endif %}
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+        <div class="sm:col-span-8">
+          <input name="gemini_api_key" type="password" placeholder="วางคีย์ Gemini (AQ.... หรือ AIza...) เพื่อใช้ AI ช่วยคิดบทละคร"
+            class="w-full px-3 py-2 rounded-lg bg-elevated border border-white/[0.1] text-xs font-mono text-white" />
+        </div>
+        <div class="sm:col-span-4 flex gap-2">
+          <input name="gemini_model" value="{{ gemini_model }}"
+            class="w-full px-3 py-2 rounded-lg bg-elevated border border-white/[0.1] text-xs font-mono text-white" />
+          <button type="submit" class="px-3.5 py-2 rounded-lg text-xs font-semibold bg-white text-zinc-950 hover:bg-zinc-200 shrink-0">บันทึก</button>
+        </div>
       </div>
     </form>
   </div>
@@ -260,13 +628,13 @@
     </div>
     <form id="add-profile-form" class="space-y-4">
       <div>
-        <label class="block text-xs font-medium text-zinc-300 mb-1.5">ชื่อโปรไฟล์ <span class="text-zinc-500 font-normal">(ภาษาอังกฤษ/ตัวเลข หรือเว้นว่างเพื่อตั้งอัตโนมัติ)</span></label>
+        <label class="block text-xs font-medium text-zinc-300 mb-1.5">ชื่อโปรไฟล์</label>
         <input type="text" id="new-profile-name" name="profile_name" value="{{ next_profile_name }}" placeholder="{{ next_profile_name }}"
-          class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-white/[0.1] text-sm font-mono text-white placeholder-zinc-600 focus:border-white/40 focus:outline-none" />
+          class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-white/[0.1] text-sm font-mono text-white focus:border-white/40 focus:outline-none" />
       </div>
       <div>
         <label class="block text-xs font-medium text-zinc-300 mb-1.5">โควต้าเครดิตต่อวัน</label>
-        <input type="number" name="daily_limit" value="50" min="10" max="500"
+        <input type="number" name="daily_limit" value="50" min="10" max="50000"
           class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-white/[0.1] text-sm font-mono text-white focus:border-white/40 focus:outline-none" />
       </div>
       <label class="flex items-center gap-2.5 p-3 rounded-xl bg-canvas border border-white/[0.08] cursor-pointer">
@@ -280,13 +648,14 @@
     </form>
   </div>
 </div>
+
 <!-- Edit Profile Credits Modal -->
 <div id="edit-credits-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
   <div class="bg-elevated border border-white/[0.1] rounded-2xl max-w-sm w-full p-6 shadow-2xl">
     <div class="flex items-center justify-between mb-5">
       <div>
         <h3 class="text-base font-semibold text-white">ปรับยอดเครดิต <span id="edit-credits-name" class="font-mono text-zinc-400"></span></h3>
-        <p class="text-xs text-zinc-500 mt-0.5">ตั้งค่าให้ตรงกับแพ็กเกจบัญชีจริง (เช่น ฟรี 50 หรือ Pro 1,000)</p>
+        <p class="text-xs text-zinc-500 mt-0.5">ตั้งค่าให้ตรงกับแพ็กเกจบัญชีจริง</p>
       </div>
       <button onclick="closeModal('edit-credits-modal')" class="w-7 h-7 rounded-lg hover:bg-white/[0.06] text-zinc-400 hover:text-white flex items-center justify-center">&times;</button>
     </div>
@@ -295,12 +664,12 @@
       <div>
         <label class="block text-xs font-medium text-zinc-300 mb-1.5">เครดิตคงเหลือจริง</label>
         <input type="number" id="edit-credits-remaining" min="0" max="1000000" required
-          class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-white/[0.1] text-sm font-mono text-white focus:border-white/40 focus:outline-none" />
+          class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-white/[0.1] text-sm font-mono text-white" />
       </div>
       <div>
         <label class="block text-xs font-medium text-zinc-300 mb-1.5">วงเงินเต็มต่อรอบ</label>
         <input type="number" id="edit-credits-limit" min="1" max="1000000" required
-          class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-white/[0.1] text-sm font-mono text-white focus:border-white/40 focus:outline-none" />
+          class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-white/[0.1] text-sm font-mono text-white" />
       </div>
       <div class="flex items-center justify-between pt-2">
         <button type="button" onclick="resetEditingProfile()" class="text-xs text-zinc-400 hover:text-white">รีเซ็ตเต็มรอบ</button>
@@ -316,18 +685,316 @@
 
 {% block scripts %}
 <script>
+  const MODELS_CONFIG = {{ models | tojson }};
+  const DAILY_CAPACITY = {{ quota.total_daily_capacity }};
+  let latestGeneratedPlan = null;
+
   function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
   function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
 
+  function openDramaStudio(tab = 'director') {
+    openModal('create-story-modal');
+    switchDramaTab(tab);
+    onPlannerModelChange();
+    if (!document.getElementById('planner-ep-rows').children.length) {
+      rebuildEpisodeRows();
+    } else {
+      recalcDramaBudget();
+    }
+  }
+
+  function switchDramaTab(tab) {
+    const isDir = tab === 'director';
+    const isAi = tab === 'ai';
+    const isBlank = tab === 'blank';
+    document.getElementById('start-director-form').classList.toggle('hidden', !isDir);
+    document.getElementById('drama-pane-ai').classList.toggle('hidden', !isAi);
+    document.getElementById('create-story-form').classList.toggle('hidden', !isBlank);
+
+    const activeDir = 'py-2 px-3 rounded-lg text-xs font-semibold bg-emerald-400 text-zinc-950 transition';
+    const active = 'py-2 px-3 rounded-lg text-xs font-semibold bg-white text-zinc-950 transition';
+    const idle = 'py-2 px-3 rounded-lg text-xs font-medium text-zinc-400 hover:text-white transition';
+    document.getElementById('drama-tab-director').className = isDir ? activeDir : idle;
+    document.getElementById('drama-tab-ai').className = isAi ? active : idle;
+    document.getElementById('drama-tab-blank').className = isBlank ? active : idle;
+  }
+
+  let storyDeleteMode = false;
+  function toggleStoryDeleteMode() {
+    storyDeleteMode = !storyDeleteMode;
+    const btn = document.getElementById('toggle-delete-story-btn');
+    const hint = document.getElementById('delete-mode-hint');
+    if (btn) {
+      btn.classList.toggle('bg-rose-500', storyDeleteMode);
+      btn.classList.toggle('text-white', storyDeleteMode);
+      btn.classList.toggle('border-rose-400', storyDeleteMode);
+    }
+    if (hint) hint.classList.toggle('hidden', !storyDeleteMode);
+    document.querySelectorAll('.story-delete-btn').forEach(el => {
+      el.classList.toggle('bg-rose-500', storyDeleteMode);
+      el.classList.toggle('text-white', storyDeleteMode);
+      el.classList.toggle('border-rose-400', storyDeleteMode);
+    });
+    document.querySelectorAll('.story-card').forEach(el => {
+      el.classList.toggle('ring-1', storyDeleteMode);
+      el.classList.toggle('ring-rose-500/40', storyDeleteMode);
+    });
+  }
+
+  async function deleteStory(slug, title) {
+    if (!confirm(`ยืนยันการลบโปรเจกต์ละคร "${title}"?\n(ตัวละคร ตอน ช็อต และไฟล์ในโฟลเดอร์ของเรื่องนี้จะถูกลบทั้งหมด)`)) return;
+    try {
+      const res = await fetch(`/api/stories/${encodeURIComponent(slug)}?delete_files=true`, { method: 'DELETE' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'ลบโปรเจกต์ไม่สำเร็จ');
+      showToast(`ลบโปรเจกต์ "${title}" เรียบร้อยแล้ว`, 'success');
+      setTimeout(() => window.location.reload(), 450);
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  }
+
+  function formatDurationTh(sec) {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return m > 0 ? `${sec} วิ (${m}:${String(s).padStart(2, '0')} นาที)` : `${sec} วิ`;
+  }
+
+  function onPlannerModelChange() {
+    const modelName = document.getElementById('planner-model').value;
+    const spec = MODELS_CONFIG[modelName];
+    const descEl = document.getElementById('planner-model-desc');
+    if (spec && descEl) {
+      descEl.textContent = spec.description || `${spec.duration_seconds} วินาที = ${spec.credit_cost} เครดิต/ช็อต`;
+    }
+    recalcDramaBudget();
+  }
+
+  function rebuildEpisodeRows() {
+    const count = Math.max(1, Math.min(12, Number(document.getElementById('planner-ep-count').value || 1)));
+    const container = document.getElementById('planner-ep-rows');
+    const prevVals = Array.from(container.querySelectorAll('.ep-dur-input')).map(el => Number(el.value || 180));
+    const prevModels = Array.from(container.querySelectorAll('.ep-model-select')).map(el => el.value);
+
+    const modelOptionsHtml = Object.entries(MODELS_CONFIG)
+      .map(([name, info]) => `<option value="${name.replace(/"/g, '&quot;')}">${name} (${info.duration_seconds}วิ·${info.credit_cost}cr)</option>`)
+      .join('');
+
+    let html = '';
+    for (let i = 0; i < count; i++) {
+      const epNum = i + 1;
+      const dur = prevVals[i] || 180;
+      const selectedModel = prevModels[i] || '';
+      html += `
+        <div class="grid grid-cols-12 items-center gap-2 p-2.5 rounded-xl bg-white/[0.025] border border-white/[0.06] text-xs" data-ep="${epNum}">
+          <div class="col-span-2 font-mono font-semibold text-white">EP_${String(epNum).padStart(2, '0')}</div>
+          <div class="col-span-3 flex items-center gap-1.5">
+            <input type="number" min="5" max="1800" step="5" value="${dur}" oninput="recalcDramaBudget()"
+              class="ep-dur-input w-full px-2.5 py-1.5 rounded-lg bg-elevated border border-white/[0.1] font-mono text-white text-xs" />
+            <span class="text-zinc-500 shrink-0">วิ</span>
+          </div>
+          <div class="col-span-4">
+            <select onchange="recalcDramaBudget()" class="ep-model-select w-full px-2 py-1.5 rounded-lg bg-elevated border border-white/[0.1] text-zinc-200 text-[11px]">
+              <option value="">ใช้โมเดลหลัก</option>
+              ${modelOptionsHtml}
+            </select>
+          </div>
+          <div class="col-span-3 text-right font-mono text-[11px] ep-calc-summary text-zinc-300">-</div>
+        </div>`;
+    }
+    container.innerHTML = html;
+    Array.from(container.querySelectorAll('.ep-model-select')).forEach((sel, idx) => {
+      if (prevModels[idx]) sel.value = prevModels[idx];
+    });
+    recalcDramaBudget();
+  }
+
+  function setAllEpDuration(seconds) {
+    document.querySelectorAll('.ep-dur-input').forEach(el => { el.value = seconds; });
+    recalcDramaBudget();
+  }
+
+  function collectEpisodeSpecs() {
+    const defaultModel = document.getElementById('planner-model').value;
+    return Array.from(document.querySelectorAll('#planner-ep-rows > div')).map((row, idx) => {
+      const dur = Math.max(5, Number(row.querySelector('.ep-dur-input').value || 60));
+      const epModel = row.querySelector('.ep-model-select').value || defaultModel;
+      return { episode_number: idx + 1, target_duration_seconds: dur, model_name: epModel };
+    });
+  }
+
+  function recalcDramaBudget() {
+    const defaultModel = document.getElementById('planner-model').value;
+    let totalShots = 0;
+    let totalActualSec = 0;
+    let totalCredits = 0;
+
+    document.querySelectorAll('#planner-ep-rows > div').forEach((row) => {
+      const dur = Math.max(5, Number(row.querySelector('.ep-dur-input').value || 60));
+      const mName = row.querySelector('.ep-model-select').value || defaultModel;
+      const spec = MODELS_CONFIG[mName] || { duration_seconds: 10, credit_cost: 10 };
+      const clipSec = Math.max(1, Number(spec.duration_seconds || 10));
+      const costPerShot = Math.max(1, Number(spec.credit_cost || 10));
+      const shots = Math.max(1, Math.ceil(dur / clipSec));
+      const epCredits = shots * costPerShot;
+
+      totalShots += shots;
+      totalActualSec += shots * clipSec;
+      totalCredits += epCredits;
+
+      row.querySelector('.ep-calc-summary').innerHTML =
+        `<span class="text-white">${shots} shot</span> · <span class="text-amber-300">${epCredits} cr</span>`;
+    });
+
+    const estDays = DAILY_CAPACITY > 0 ? Math.max(1, Math.ceil(totalCredits / DAILY_CAPACITY)) : 1;
+    document.getElementById('calc-total-shots').textContent = `${totalShots} shot`;
+    document.getElementById('calc-total-duration').textContent = formatDurationTh(totalActualSec);
+    document.getElementById('calc-total-credits').textContent = `${totalCredits} เครดิต`;
+    document.getElementById('calc-est-days').textContent = `~${estDays} วัน`;
+  }
+
+  function escHtml(s) {
+    return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  async function generateDramaPlan() {
+    const idea = document.getElementById('planner-idea').value.trim();
+    if (!idea) {
+      showToast('กรุณากรอกชื่อละครหรือไอเดียเรื่องก่อน', 'error');
+      return;
+    }
+    const btn = document.getElementById('btn-generate-plan');
+    btn.disabled = true;
+    btn.textContent = 'กำลังคิดบทและแตก Shot...';
+
+    try {
+      const res = await fetch('/api/planner/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          idea,
+          genre: document.getElementById('planner-genre').value,
+          aspect_ratio: document.getElementById('planner-ratio').value,
+          model_name: document.getElementById('planner-model').value,
+          character_count: Number(document.getElementById('planner-char-count').value || 3),
+          episodes: collectEpisodeSpecs(),
+        }),
+      });
+      const plan = await res.json();
+      if (!res.ok) throw new Error(plan.detail || 'คิดบทละครไม่สำเร็จ');
+      latestGeneratedPlan = plan;
+      renderPlanPreview(plan);
+      showToast(`คิดบทเสร็จแล้ว! ${plan.budget.episode_count} ตอน · ${plan.budget.total_shots} shot · ${plan.budget.total_credits} เครดิต`, 'success');
+    } catch (err) {
+      showToast(err.message, 'error');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '✨ คิดบทละคร + ตัวละคร + แตก Shot';
+    }
+  }
+
+  function renderPlanPreview(plan) {
+    document.getElementById('plan-preview-section').classList.remove('hidden');
+    document.getElementById('plan-engine-badge').textContent = plan.engine || 'planner';
+    document.getElementById('preview-title').value = plan.title || '';
+    document.getElementById('preview-style').value = plan.visual_style_prompt || '';
+    document.getElementById('preview-synopsis').value = plan.synopsis || '';
+
+    const warnBox = document.getElementById('plan-warning-box');
+    if (plan.ai_warning) {
+      warnBox.textContent = plan.ai_warning;
+      warnBox.classList.remove('hidden');
+    } else {
+      warnBox.classList.add('hidden');
+    }
+
+    document.getElementById('preview-characters').innerHTML = (plan.characters || []).map(ch => `
+      <div class="p-3 rounded-xl bg-canvas border border-white/[0.08] space-y-1">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-semibold text-white">${escHtml(ch.name)}</span>
+          <span class="px-2 py-0.5 rounded-md bg-white/[0.08] font-mono text-[11px] text-emerald-300">${escHtml(ch.trigger_tag)}</span>
+        </div>
+        <p class="text-[11px] text-zinc-400 leading-relaxed">${escHtml(ch.appearance_notes)}</p>
+      </div>`).join('');
+
+    document.getElementById('preview-episodes').innerHTML = (plan.episodes || []).map(ep => `
+      <details class="rounded-xl bg-canvas border border-white/[0.08] p-3" ${ep.episode_number === 1 ? 'open' : ''}>
+        <summary class="cursor-pointer flex items-center justify-between text-xs font-medium text-white">
+          <span><span class="font-mono text-zinc-400 mr-2">${escHtml(ep.code)}</span>${escHtml(ep.title)}</span>
+          <span class="font-mono text-[11px] text-zinc-300">${ep.shot_count} shot · ${ep.actual_duration_seconds} วิ · <strong class="text-amber-300">${ep.total_credits} cr</strong></span>
+        </summary>
+        <div class="mt-3 space-y-1.5 border-t border-white/[0.06] pt-2.5">
+          ${(ep.shots || []).map(sh => `
+            <div class="text-[11px] p-2 rounded-lg bg-white/[0.025] border border-white/[0.05]">
+              <div class="flex justify-between text-zinc-400 mb-0.5">
+                <span class="font-medium text-zinc-200">${escHtml(sh.beat || ('Shot ' + sh.shot_number))}</span>
+                <span class="font-mono">${sh.duration_seconds} วิ · ${sh.credit_cost} cr</span>
+              </div>
+              <div class="text-zinc-400">${escHtml(sh.prompt)}</div>
+            </div>`).join('')}
+        </div>
+      </details>`).join('');
+  }
+
+  async function saveGeneratedPlan() {
+    if (!latestGeneratedPlan) return;
+    const btn = document.getElementById('btn-save-plan');
+    btn.disabled = true;
+    btn.textContent = 'กำลังสร้างละครเข้าโปรเจกต์...';
+
+    const payload = {
+      ...latestGeneratedPlan,
+      title: document.getElementById('preview-title').value.trim() || latestGeneratedPlan.title,
+      visual_style_prompt: document.getElementById('preview-style').value.trim(),
+      synopsis: document.getElementById('preview-synopsis').value.trim(),
+    };
+
+    try {
+      const res = await fetch('/api/stories/from-plan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'สร้างละครไม่สำเร็จ');
+      window.location.href = `/stories/${data.story.slug}`;
+    } catch (err) {
+      showToast(err.message, 'error');
+      btn.disabled = false;
+      btn.textContent = 'สร้างละคร + ตัวละคร + ทุก EP เข้าโปรเจกต์ →';
+    }
+  }
+
+  // Start End-to-End AI Director Studio
+  document.getElementById('start-director-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('btn-start-director');
+    btn.disabled = true; btn.textContent = 'กำลังคิด 5 คอนเซปต์...';
+    const fd = new FormData(e.target);
+    try {
+      const res = await fetch('/api/studio/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(Object.fromEntries(fd.entries())),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'เริ่มโหมดผู้กำกับไม่สำเร็จ');
+      window.location.href = `/studio/${data.story.slug}`;
+    } catch (err) {
+      showToast(err.message, 'error');
+      btn.disabled = false; btn.textContent = '✨ เริ่มขั้นที่ 1 (คิด 5 คอนเซปต์)';
+    }
+  });
+
+  // Blank story submit
   document.getElementById('create-story-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
-    const payload = Object.fromEntries(fd.entries());
     try {
       const res = await fetch('/api/stories', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(Object.fromEntries(fd.entries())),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || 'ไม่สามารถสร้างเรื่องได้');
@@ -337,6 +1004,64 @@
     }
   });
 
+  // Model Manager & AI Settings forms
+  document.getElementById('upsert-model-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    try {
+      const res = await fetch('/api/models', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: fd.get('name'),
+          duration_seconds: Number(fd.get('duration_seconds')),
+          credit_cost: Number(fd.get('credit_cost')),
+          flow_label: fd.get('flow_label') || '',
+          set_as_default: fd.get('set_as_default') === 'on',
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'บันทึกโมเดลไม่สำเร็จ');
+      showToast('บันทึกโมเดล Google Flow เรียบร้อย', 'success');
+      setTimeout(() => window.location.reload(), 500);
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  });
+
+  async function deleteModel(name) {
+    if (!confirm(`ลบโมเดล '${name}'?`)) return;
+    try {
+      const res = await fetch(`/api/models/${encodeURIComponent(name)}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'ลบโมเดลไม่สำเร็จ');
+      window.location.reload();
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  }
+
+  document.getElementById('ai-settings-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    try {
+      const res = await fetch('/api/settings/ai', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          gemini_api_key: fd.get('gemini_api_key'),
+          gemini_model: fd.get('gemini_model'),
+        }),
+      });
+      if (!res.ok) throw new Error('บันทึกการตั้งค่า AI ไม่สำเร็จ');
+      showToast('บันทึก Gemini API Key เรียบร้อย', 'success');
+      setTimeout(() => window.location.reload(), 500);
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  });
+
+  // Profiles CRUD
   document.getElementById('add-profile-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
@@ -355,7 +1080,7 @@
       if (!res.ok) throw new Error(data.detail || 'ไม่สามารถเพิ่มบัญชีได้');
       showToast(
         payload.launch_login
-          ? `เพิ่ม ${data.profile.profile_name} แล้ว กำลังเปิดหน้าต่าง Chrome ให้ล็อกอิน Google Flow...`
+          ? `เพิ่ม ${data.profile.profile_name} แล้ว กำลังเปิดหน้าต่าง Chrome ให้ล็อกอิน...`
           : `เพิ่มบัญชี ${data.profile.profile_name} เรียบร้อย`,
         'success'
       );
@@ -367,10 +1092,7 @@
 
   async function syncProfileCredits(profileId, profileName) {
     const btn = document.getElementById(`sync-btn-${profileId}`);
-    if (btn) {
-      btn.disabled = true;
-      btn.textContent = 'กำลังดึงยอด...';
-    }
+    if (btn) { btn.disabled = true; btn.textContent = 'กำลังดึงยอด...'; }
     showToast(`กำลังตรวจสอบเครดิตจริงของ ${profileName} จาก Google Flow...`, 'info');
     try {
       const res = await fetch(`/api/profiles/${profileId}/sync-credits`, { method: 'POST' });
@@ -380,10 +1102,7 @@
       setTimeout(() => window.location.reload(), 600);
     } catch (err) {
       showToast(err.message, 'error');
-      if (btn) {
-        btn.disabled = false;
-        btn.textContent = 'ซิงก์เครดิตจริง';
-      }
+      if (btn) { btn.disabled = false; btn.textContent = 'ซิงก์เครดิตจริง'; }
     }
   }
 
@@ -398,13 +1117,14 @@
   document.getElementById('edit-credits-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const profileId = document.getElementById('edit-credits-id').value;
-    const credits_remaining = Number(document.getElementById('edit-credits-remaining').value);
-    const daily_limit = Number(document.getElementById('edit-credits-limit').value);
     try {
       const res = await fetch(`/api/profiles/${profileId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ credits_remaining, daily_limit }),
+        body: JSON.stringify({
+          credits_remaining: Number(document.getElementById('edit-credits-remaining').value),
+          daily_limit: Number(document.getElementById('edit-credits-limit').value),
+        }),
       });
       if (!res.ok) throw new Error('บันทึกยอดเครดิตไม่สำเร็จ');
       window.location.reload();
@@ -414,16 +1134,15 @@
   });
 
   async function resetEditingProfile() {
-    const profileId = document.getElementById('edit-credits-id').value;
-    await resetProfileQuota(profileId);
+    await resetProfileQuota(document.getElementById('edit-credits-id').value);
   }
 
   async function launchProfileLogin(profileId, profileName) {
     try {
       const res = await fetch(`/api/profiles/${profileId}/login`, { method: 'POST' });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || 'ไม่สามารถเปิดหน้าต่างล็อกอินได้');
-      showToast(data.message || `กำลังเปิดหน้าต่าง Chrome สำหรับ ${profileName}`, 'info');
+      if (!res.ok) throw new Error(data.detail || 'เปิดหน้าต่างล็อกอินไม่สำเร็จ');
+      showToast(data.message || `กำลังเปิด Chrome สำหรับ ${profileName}`, 'info');
     } catch (err) {
       showToast(err.message, 'error');
     }
@@ -433,9 +1152,8 @@
     if (!confirm(`ยืนยันการลบบัญชี '${profileName}' ออกจากระบบ?`)) return;
     try {
       const res = await fetch(`/api/profiles/${profileId}`, { method: 'DELETE' });
-      if (!res.ok) throw new Error('ไม่สามารถลบบัญชีได้');
-      showToast(`ลบบัญชี ${profileName} แล้ว`, 'success');
-      setTimeout(() => window.location.reload(), 400);
+      if (!res.ok) throw new Error('ลบบัญชีไม่สำเร็จ');
+      window.location.reload();
     } catch (err) {
       showToast(err.message, 'error');
     }
@@ -459,7 +1177,7 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ is_active: active }),
       });
-      if (!res.ok) throw new Error('ไม่สามารถอัปเดตสถานะบัญชีได้');
+      if (!res.ok) throw new Error('อัปเดตสถานะบัญชีไม่สำเร็จ');
       window.location.reload();
     } catch (err) {
       showToast(err.message, 'error');
@@ -473,7 +1191,7 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ reset_cycle: true }),
       });
-      if (!res.ok) throw new Error('ไม่สามารถรีเซ็ตโควต้าได้');
+      if (!res.ok) throw new Error('รีเซ็ตโควต้าไม่สำเร็จ');
       window.location.reload();
     } catch (err) {
       showToast(err.message, 'error');
